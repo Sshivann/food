@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dream Fast Food — Jai Maa Kali · Good Food Good Mood</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Syne:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="scene-canvas" aria-label="Interactive 3D Dream Fast Food street cart"></canvas>
+
+    <!-- 3D Projected Hotspots Layer -->
+    <div id="hotspots-layer" aria-hidden="false"></div>
+
+    <!-- Floating WhatsApp Quick Order FAB (Bottom-Left) -->
+    <a
+      class="wa-fab"
+      id="wa-fab"
+      href="https://wa.me/917889389156?text=Hi%20Dream%20Fast%20Food!%20I%20would%20like%20to%20place%20an%20order."
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Order on WhatsApp 7889389156"
+    >
+      <span class="wa-dot">WA</span>
+      <span>WhatsApp Order</span>
+    </a>
+
+    <!-- Floating HUD Controls for 3D Interaction (Bottom-Right) -->
+    <div class="scene-hud" id="scene-hud">
+      <button class="hud-btn" id="btn-orbit-mode" title="Toggle free 360° camera orbit">
+        <span class="hud-dot"></span>
+        <span id="orbit-label">360° Free Orbit</span>
+      </button>
+      <button class="hud-btn" id="btn-sizzle-boost" title="Turn up the wok flame & momo steam">
+        <span>🔥</span>
+        <span id="sizzle-label">High Flame</span>
+      </button>
+      <button class="hud-btn" id="btn-lights-mode" title="Cycle night market ambiance">
+        <span>✨</span>
+        <span id="lights-label">Tangerine Dusk</span>
+      </button>
+    </div>
+
+    <!-- Sticky Neo-Brutalist Navigation -->
+    <header class="navbar" id="navbar">
+      <a href="#hero" class="brand">
+        <span class="brand-mark">DF</span>
+        <span class="brand-text">
+          <strong>DREAM FAST FOOD</strong>
+          <small>JAI MAA KALI · GOOD FOOD GOOD MOOD</small>
+        </span>
+      </a>
+
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#hero">The Cart</a>
+        <a href="#menu">Menu</a>
+        <a href="#craft">Stations</a>
+        <a href="#faq">FAQ</a>
+        <a href="#schedule">Contact</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="live-pill" href="tel:7889389156" title="Call Dream Fast Food">
+          <span>📞 7889389156</span>
+        </a>
+        <button class="bag-btn" id="btn-open-bag" aria-label="Open pickup order tray">
+          <span>Tray</span>
+          <span class="bag-count" id="bag-count">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Scroll Storytelling Content -->
+    <main class="page-content" id="page-content">
+      <!-- SECTION 1: HERO + TRUST METRICS STRIP -->
+      <section class="section hero-section" id="hero" data-camera="hero">
+        <div class="hero-stack">
+          <div class="hero-card">
+            <div class="hero-badge">🔱 JAI MAA KALI · GOOD FOOD GOOD MOOD</div>
+            <h1>
+              DREAM FAST FOOD<br />
+              <span class="hero-subline">STEAMING MOMOS &amp; SIZZLING WOK.</span>
+            </h1>
+            <p class="hero-lead">
+              Freshly pleated steamed &amp; crunchy Kurkure momos, high-flame chowmein, fried rice, crispy spring rolls, and hot soups across dedicated Veg &amp; Non-Veg corners.
+            </p>
+
+            <!-- Dual Split CTA Cards inspired by Momo On Go -->
+            <div class="split-cta-grid">
+              <a href="#menu" class="split-cta split-dark">
+                <small>VEG &amp; NON-VEG MENU</small>
+                <strong>Explore ₹50–₹120 Plates →</strong>
+                <span>9 Veg + 5 Non-Veg Full Plates</span>
+              </a>
+              <a
+                href="https://wa.me/917889389156?text=Hi%20Dream%20Fast%20Food!%20Please%20share%20today's%20menu%20and%20pickup%20time."
+                target="_blank"
+                rel="noopener noreferrer"
+                class="split-cta split-teal"
+              >
+                <small>ZERO-WAIT COUNTER PICKUP</small>
+                <strong>Order on WhatsApp →</strong>
+                <span>Direct Call / WA: 7889389156</span>
+              </a>
+            </div>
+
+            <div class="hero-utility-row">
+              <button class="btn-outline" id="btn-inspect-3d">Inspect 3D Cart in 360°</button>
+              <div class="hero-pills">
+                <span>✓ Separate Veg Corner</span>
+                <span>✓ Fiery Red Chutney</span>
+                <span>✓ Fresh To Order</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Charcoal Trust Metrics Strip -->
+          <div class="trust-strip" id="trust-strip"></div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: INTERACTIVE MENU -->
+      <section class="section menu-section" id="menu" data-camera="menu">
+        <div class="neo-panel menu-panel">
+          <div class="section-head">
+            <div>
+              <span class="section-kicker">CLICK A DISH TO ZOOM THE 3D STATION</span>
+              <h2>VEG &amp; NON-VEG MENU</h2>
+            </div>
+            <div class="category-tabs" id="category-tabs" role="tablist">
+              <button class="tab-btn active" data-category="all">All (14)</button>
+              <button class="tab-btn" data-category="veg">🌿 Veg Corner (9)</button>
+              <button class="tab-btn" data-category="non-veg">🍗 Non-Veg (5)</button>
+              <button class="tab-btn" data-category="momos">Momos</button>
+              <button class="tab-btn" data-category="wok">Chowmein &amp; Rice</button>
+              <button class="tab-btn" data-category="rolls-soup">Rolls &amp; Soup</button>
+            </div>
+          </div>
+
+          <div class="menu-grid" id="menu-grid"></div>
+        </div>
+      </section>
+
+      <!-- SECTION 3: TILTED PASTEL SPOTLIGHT STATIONS -->
+      <section class="section craft-section" id="craft" data-camera="craft">
+        <div class="craft-layout">
+          <div class="neo-panel craft-card card-mint tilt-left" data-focus="steamer">
+            <span class="craft-num">01 / MOMO STEAMER &amp; KURKURE CRISP</span>
+            <h3>Veg, Paneer, Egg &amp; Chicken Momos</h3>
+            <p>
+              Hand-pleated momos steamed soft in multi-tier steel pots or crisped golden as Fry &amp; Kurkure Momos — always served with fiery house red chutney.
+            </p>
+            <button class="text-action" data-camera-target="steamer">Focus on Momo Steamer →</button>
+          </div>
+
+          <div class="neo-panel craft-card card-lavender tilt-right" data-focus="wok">
+            <span class="craft-num">02 / HIGH-FLAME WOK</span>
+            <h3>Smoky Street Chowmein &amp; Fried Rice</h3>
+            <p>
+              Tossed live over roaring gas jets with crisp veggies, soy-chili glaze, and tender chicken or garden crunch for authentic street wok flavor.
+            </p>
+            <button class="text-action" data-camera-target="wok">Focus on High-Flame Wok →</button>
+          </div>
+
+          <div class="neo-panel craft-card card-peach tilt-left" data-focus="soup">
+            <span class="craft-num">03 / CRISPY ROLLS &amp; HOT SOUP KETTLE</span>
+            <h3>Spring Rolls, Mix Veg &amp; Chicken Soup</h3>
+            <p>
+              Crispy 2-piece Spring Rolls (₹70) straight from the fryer alongside comforting Mix Veg Soup (₹50) and hearty Chicken Soup (₹70).
+            </p>
+            <button class="text-action" data-camera-target="soup">Focus on Soup Kettle →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: FREQUENTLY ASKED QUESTIONS -->
+      <section class="section faq-section" id="faq" data-camera="faq">
+        <div class="neo-panel faq-panel">
+          <span class="section-kicker">GOOD FOOD GOOD MOOD · QUICK ANSWERS</span>
+          <h2>FREQUENTLY ASKED</h2>
+          <div class="faq-list" id="faq-list"></div>
+        </div>
+      </section>
+
+      <!-- SECTION 5: QUICK WHATSAPP ENQUIRY & CONTACT -->
+      <section class="section schedule-section" id="schedule" data-camera="schedule">
+        <div class="neo-panel schedule-panel">
+          <div class="schedule-info">
+            <span class="section-kicker">DREAM FAST FOOD · JAI MAA KALI</span>
+            <h2>GET YOUR ORDER OR BULK QUOTE</h2>
+            <p class="schedule-sub">
+              Dedicated Veg Corner &amp; Non-Veg Corner preparation. Call directly or send a quick pre-order / party inquiry straight to our WhatsApp counter.
+            </p>
+
+            <div class="contact-badges">
+              <a href="tel:7889389156" class="contact-chip">📞 Call: 7889389156</a>
+              <span class="contact-chip">🕓 4:00 PM – 11:30 PM Daily</span>
+            </div>
+
+            <div class="pickup-cta-box">
+              <strong>Need multiple plates right now?</strong>
+              <p>Use your interactive Tray to bundle Momos, Chowmein, Fried Rice &amp; Soups with automatic ₹ totals.</p>
+              <button class="btn-teal full-width" id="btn-schedule-order">
+                Open Order Tray (<span id="schedule-bag-label">0 items</span>)
+              </button>
+            </div>
+          </div>
+
+          <form class="enquiry-form" id="enquiry-form">
+            <div class="form-badge">QUICK WHATSAPP ENQUIRY</div>
+            <label>
+              <span>I want to *</span>
+              <select id="enquiry-intent" required>
+                <option value="Pre-order for counter pickup">Pre-order for counter pickup</option>
+                <option value="Book a party / bulk momo order">Book a party / bulk momo order</option>
+                <option value="Request custom spice / combo">Request custom spice / combo</option>
+              </select>
+            </label>
+            <label>
+              <span>Your Name *</span>
+              <input type="text" id="enquiry-name" placeholder="e.g., Rahul Sharma" required />
+            </label>
+            <label>
+              <span>Phone Number *</span>
+              <input type="tel" id="enquiry-phone" placeholder="10-digit mobile number" required />
+            </label>
+            <label>
+              <span>Dishes or Notes *</span>
+              <input type="text" id="enquiry-notes" placeholder="e.g., 2 Kurkure Momo, 1 Chowmein" required />
+            </label>
+            <button type="submit" class="btn-tangerine full-width">
+              Send Enquiry on WhatsApp →
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <footer class="site-footer">
+        <span>DREAM FAST FOOD · JAI MAA KALI — GOOD FOOD GOOD MOOD</span>
+        <span>📞 7889389156 · REAL-TIME 3D STREET CART</span>
+      </footer>
+    </main>
+
+    <!-- Slide-Over Pickup Order Drawer -->
+    <aside class="bag-drawer" id="bag-drawer" aria-hidden="true">
+      <div class="bag-backdrop" id="bag-backdrop"></div>
+      <div class="bag-panel" role="dialog" aria-label="Pickup Order Bag">
+        <div class="bag-header">
+          <div>
+            <span class="section-kicker">DREAM FAST FOOD · COUNTER TRAY</span>
+            <h3>Your Order Tray</h3>
+          </div>
+          <button class="close-btn" id="btn-close-bag" aria-label="Close order drawer">✕</button>
+        </div>
+
+        <div class="bag-items" id="bag-items"></div>
+
+        <div class="bag-footer" id="bag-footer">
+          <div class="pickup-slot-row">
+            <label for="pickup-time">Pickup Window</label>
+            <select id="pickup-time">
+              <option value="ASAP (~10 mins)">ASAP (~10 mins)</option>
+              <option value="In 20 mins">In 20 mins</option>
+              <option value="In 40 mins">In 40 mins</option>
+              <option value="Evening Rush (8:30 PM)">Evening Rush (8:30 PM)</option>
+            </select>
+          </div>
+          <div class="bag-totals">
+            <span>Estimated Total</span>
+            <strong id="bag-total">₹0</strong>
+          </div>
+          <button class="btn-whatsapp full-width" id="btn-wa-order">
+            Order via WhatsApp (7889389156) →
+          </button>
+          <button class="btn-tangerine full-width" id="btn-place-order">
+            Send Counter Ticket
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Toast Notification -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
