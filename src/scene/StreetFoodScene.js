@@ -279,6 +279,7 @@ export class StreetFoodScene {
       this.hotspotElements.set(spot.id, {
         el: btn,
         worldPos: new THREE.Vector3(...spot.position),
+        width: btn.offsetWidth || 168,
         lastX: -999,
         lastY: -999,
         lastVisible: false
@@ -300,6 +301,9 @@ export class StreetFoodScene {
         }
       });
     this.cachedOccluders = rects;
+    this.hotspotElements.forEach((item) => {
+      item.width = item.el.offsetWidth || 168;
+    });
   }
 
   _bindEvents() {
@@ -529,7 +533,8 @@ export class StreetFoodScene {
 
       const x = Math.round((temp.x * 0.5 + 0.5) * w);
       const y = Math.round((-temp.y * 0.5 + 0.5) * h);
-      const pinX = w < 960 ? Math.max(10, Math.min(x, w - 150)) : x;
+      const maxPinX = Math.max(10, w - (item.width || 168) - 10);
+      const pinX = w < 960 ? Math.max(10, Math.min(x, maxPinX)) : Math.min(x, maxPinX);
 
       const leftMargin = w < 960 ? 125 : 195;
       const isOccluded =
