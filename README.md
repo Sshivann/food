@@ -2,7 +2,7 @@
 
 **Jai Maa Kali · Good Food Good Mood**
 
-An interactive real-time 3D street food vendor website built with **Vite** and **Three.js**, featuring **Dream Fast Food's** Veg Corner and Non-Veg Corner menu in INR (`₹`), animated cooking stations, HDR lighting & bloom, and WhatsApp pre-ordering (`7889389156`).
+An interactive real-time 3D street food vendor website built with **Vite** and **Three.js**, featuring **Dream Fast Food's** Veg Corner and Non-Veg Corner menu in INR (`₹`), animated cooking stations, HDR lighting & bloom, and WhatsApp pre-ordering (`7xxxxxxxx`).
 
 ## Features
 
