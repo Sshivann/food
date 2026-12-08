@@ -169,13 +169,18 @@ export class StreetFoodScene {
     this._animate();
   }
 
+  _getPixelRatioCap() {
+    const cap = window.innerWidth < 768 ? 1.25 : 1.5;
+    return Math.min(window.devicePixelRatio || 1, cap);
+  }
+
   _initRendererAndScene() {
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
       powerPreference: 'high-performance'
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(this._getPixelRatioCap());
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -187,8 +192,9 @@ export class StreetFoodScene {
     this.scene.background = new THREE.Color(0x1a130f);
     this.scene.fog = new THREE.FogExp2(0x1a130f, 0.038);
 
+    const isNarrow = window.innerWidth < 960;
     this.camera = new THREE.PerspectiveCamera(
-      42,
+      isNarrow ? 50 : 42,
       window.innerWidth / window.innerHeight,
       0.1,
       55
@@ -300,9 +306,10 @@ export class StreetFoodScene {
     this._onResize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
+      this.camera.fov = w < 960 ? 50 : 42;
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      this.renderer.setPixelRatio(this._getPixelRatioCap());
       this.renderer.setSize(w, h);
       this._updatePresetOffsets();
       this.occludersDirty = true;
@@ -321,6 +328,7 @@ export class StreetFoodScene {
     };
 
     this._onPointerMove = (e) => {
+      const isTouch = e.pointerType === 'touch';
       this.mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
       this.mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
 
@@ -330,22 +338,29 @@ export class StreetFoodScene {
         if (Math.hypot(dx, dy) > 5) {
           this.pointerMoved = true;
         }
-        this.targetDragOffset.yaw = THREE.MathUtils.clamp(
-          this.targetDragOffset.yaw - dx * 0.006,
-          -1.4,
-          1.4
-        );
-        this.targetDragOffset.pitch = THREE.MathUtils.clamp(
-          this.targetDragOffset.pitch + dy * 0.004,
-          -0.35,
-          0.45
-        );
+        // On touch devices, only rotate horizontally if swipe isn't predominantly vertical scrolling
+        if (!isTouch || Math.abs(dx) >= Math.abs(dy)) {
+          this.targetDragOffset.yaw = THREE.MathUtils.clamp(
+            this.targetDragOffset.yaw - dx * 0.006,
+            -1.4,
+            1.4
+          );
+          if (!isTouch) {
+            this.targetDragOffset.pitch = THREE.MathUtils.clamp(
+              this.targetDragOffset.pitch + dy * 0.004,
+              -0.35,
+              0.45
+            );
+          }
+        }
         this.downClient.x = e.clientX;
         this.downClient.y = e.clientY;
         return;
       }
 
-      // Throttled raycast hover check (max ~20 times/sec)
+      if (isTouch) return;
+
+      // Throttled raycast hover check (max ~20 times/sec on fine pointers)
       const now = performance.now();
       if (now - this.lastRaycastTime > 50) {
         this.lastRaycastTime = now;
@@ -412,10 +427,19 @@ export class StreetFoodScene {
     this.desiredPos.copy(preset.pos);
     this.desiredTarget.copy(preset.target);
 
-    if (isNarrow && ['hero', 'menu', 'craft', 'faq', 'schedule'].includes(this.activePreset)) {
-      this.desiredTarget.x = 0;
-      this.desiredPos.x *= 0.65;
-      this.desiredPos.z += 1.2;
+    if (isNarrow) {
+      if (this.activePreset === 'hero') {
+        // Frame whole cart comfortably in upper third of portrait viewport above hero card
+        this.desiredPos.set(1.25, 2.55, 7.35);
+        this.desiredTarget.set(0.08, 0.38, 0.15);
+      } else if (['menu', 'craft', 'faq', 'schedule'].includes(this.activePreset)) {
+        this.desiredTarget.x = 0;
+        this.desiredPos.x *= 0.55;
+        this.desiredPos.z += 2.0;
+      } else {
+        // Close-up stations on narrow portrait screens pull back slightly so full station fits
+        this.desiredPos.z += 0.65;
+      }
     }
   }
 
@@ -446,8 +470,11 @@ export class StreetFoodScene {
     this.controls.enabled = enabled;
     this.canvas.classList.toggle('orbit-active', enabled);
     if (enabled) {
-      this.controls.target.set(0, 1.65, 0.15);
-      if (this.camera.position.length() < 4.5) {
+      const isNarrow = window.innerWidth < 960;
+      this.controls.target.set(0, isNarrow ? 1.45 : 1.65, 0.15);
+      if (isNarrow) {
+        this.camera.position.set(2.2, 2.4, 7.1);
+      } else if (this.camera.position.length() < 4.5) {
         this.camera.position.set(2.8, 2.35, 5.4);
       }
     }
@@ -502,11 +529,13 @@ export class StreetFoodScene {
 
       const x = Math.round((temp.x * 0.5 + 0.5) * w);
       const y = Math.round((-temp.y * 0.5 + 0.5) * h);
+      const pinX = w < 960 ? Math.max(10, Math.min(x, w - 150)) : x;
 
+      const leftMargin = w < 960 ? 125 : 195;
       const isOccluded =
         y < 84 ||
         occluders.some(
-          (r) => x >= r.left - 195 && x <= r.right + 16 && y >= r.top - 24 && y <= r.bottom + 16
+          (r) => pinX >= r.left - leftMargin && pinX <= r.right + 16 && y >= r.top - 24 && y <= r.bottom + 16
         );
 
       const visible = !isOccluded;
@@ -515,9 +544,9 @@ export class StreetFoodScene {
         item.el.style.pointerEvents = visible ? 'auto' : 'none';
         item.lastVisible = visible;
       }
-      if (visible && (Math.abs(x - item.lastX) >= 1 || Math.abs(y - item.lastY) >= 1)) {
-        item.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-        item.lastX = x;
+      if (visible && (Math.abs(pinX - item.lastX) >= 1 || Math.abs(y - item.lastY) >= 1)) {
+        item.el.style.transform = `translate3d(${pinX}px, ${y}px, 0)`;
+        item.lastX = pinX;
         item.lastY = y;
       }
     });

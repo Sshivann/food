@@ -385,6 +385,57 @@ body {
   font-weight: 700;
 }
 
+.mobile-menu-btn {
+  display: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: var(--border-ink);
+  background: var(--tangerine);
+  color: var(--charcoal);
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.mobile-drawer {
+  position: fixed;
+  top: 68px;
+  left: 10px;
+  right: 10px;
+  z-index: 29;
+  background: var(--cream);
+  border: var(--border-ink);
+  box-shadow: var(--shadow-ink);
+  border-radius: 18px;
+  padding: 12px;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mobile-drawer.open {
+  display: flex;
+}
+
+.mobile-drawer a {
+  text-decoration: none;
+  color: var(--charcoal);
+  font-weight: 800;
+  font-size: 13.5px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--charcoal);
+  background: #fff;
+}
+
+.mobile-drawer a.mobile-call-link {
+  background: var(--teal);
+  text-align: center;
+}
+
 /* Floating WhatsApp FAB (Bottom-Left) */
 .wa-fab {
   position: fixed;
@@ -1431,19 +1482,81 @@ h2 {
 }
 
 @media (max-width: 960px) {
+  .navbar {
+    top: 10px;
+    width: calc(100vw - 20px);
+    padding: 7px 12px;
+    gap: 8px;
+  }
+
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+    font-size: 12px;
+  }
+
+  .brand-text strong {
+    font-size: 13.5px;
+  }
+
   .nav-links,
-  .live-pill {
+  .live-phone-text {
     display: none;
   }
 
+  .live-pill {
+    padding: 7px 10px;
+  }
+
+  .bag-btn {
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+
+  .mobile-menu-btn {
+    display: grid;
+  }
+
   .section {
-    padding-top: 96px;
-    padding-bottom: 100px;
-    justify-content: flex-end;
+    width: calc(100vw - 24px);
+    min-height: auto;
+    padding: 24px 0;
+    justify-content: flex-start;
   }
 
   .hero-section {
-    padding-top: 46vh;
+    padding-top: 34vh;
+  }
+
+  .hero-card {
+    padding: 16px 16px;
+    border-radius: 18px;
+  }
+
+  .hero-card h1 {
+    font-size: 1.72rem;
+    margin-bottom: 8px;
+  }
+
+  .hero-subline {
+    font-size: 1rem;
+    margin-top: 4px;
+  }
+
+  .hero-badge {
+    font-size: 9.5px;
+    padding: 4px 10px;
+    margin-bottom: 8px;
+  }
+
+  .hero-lead {
+    font-size: 12.5px;
+    line-height: 1.45;
+    margin-bottom: 12px;
+  }
+
+  .split-cta {
+    padding: 10px 12px;
   }
 
   .hero-stack,
@@ -1455,22 +1568,126 @@ h2 {
     max-width: none;
   }
 
+  .menu-panel,
+  .faq-panel,
+  .schedule-panel {
+    padding: 18px 16px;
+    border-radius: 18px;
+  }
+
   .split-cta-grid,
-  .trust-strip,
   .menu-grid,
   .schedule-panel {
     grid-template-columns: 1fr;
   }
 
-  .wa-fab {
-    left: 12px;
+  .trust-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  .category-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+
+  .category-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-btn {
+    flex-shrink: 0;
+  }
+
+  /* Avoid nested scrolling traps on mobile */
+  .menu-grid {
+    max-height: none;
+    overflow-y: visible;
+    padding: 2px 2px 4px;
+  }
+
+  .tilt-left,
+  .tilt-right {
+    transform: none;
+  }
+
+  /* Station card sits cleanly as a bottom sheet on mobile */
+  .station-card {
+    top: auto;
     bottom: 66px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+  }
+
+  .bag-panel {
+    top: 10px;
+    right: 10px;
+    bottom: 10px;
+    left: 10px;
+    width: auto;
+    padding: 18px;
+  }
+
+  /* Compact 3D hotspots on mobile */
+  .hotspot-pin {
+    padding: 4px 9px 4px 6px;
+  }
+
+  .hotspot-label small {
+    display: none;
+  }
+
+  /* Unified non-overlapping single-row bottom dock */
+  .wa-fab {
+    left: 10px;
+    bottom: 10px;
+    padding: 7px 10px;
+    font-size: 11px;
+    gap: 6px;
+  }
+
+  .wa-fab span:last-child {
+    display: none;
   }
 
   .scene-hud {
-    right: 12px;
-    left: 12px;
-    bottom: 12px;
-    justify-content: center;
+    right: 10px;
+    left: 62px;
+    bottom: 10px;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .hud-btn {
+    padding: 8px 9px;
+    font-size: 11px;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .site-footer {
+    width: calc(100vw - 24px);
+    margin-bottom: 74px;
+    padding: 14px 16px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 420px) {
+  .hud-btn {
+    padding: 7px 8px;
+    font-size: 10.5px;
+  }
+
+  #lights-label {
+    max-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }

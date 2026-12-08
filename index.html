@@ -50,7 +50,7 @@
     <div class="scene-hud" id="scene-hud">
       <button class="hud-btn" id="btn-orbit-mode" title="Toggle free 360° camera orbit">
         <span class="hud-dot"></span>
-        <span id="orbit-label">360° Free Orbit</span>
+        <span id="orbit-label">360° Orbit</span>
       </button>
       <button class="hud-btn" id="btn-sizzle-boost" title="Turn up the wok flame & momo steam">
         <span>🔥</span>
@@ -82,14 +82,33 @@
 
       <div class="nav-actions">
         <a class="live-pill" href="tel:7889389156" title="Call Dream Fast Food">
-          <span>📞 7889389156</span>
+          <span>📞</span>
+          <span class="live-phone-text">7889389156</span>
         </a>
         <button class="bag-btn" id="btn-open-bag" aria-label="Open pickup order tray">
           <span>Tray</span>
           <span class="bag-count" id="bag-count">0</span>
         </button>
+        <button
+          class="mobile-menu-btn"
+          id="btn-mobile-menu"
+          aria-label="Toggle navigation menu"
+          aria-expanded="false"
+        >
+          ☰
+        </button>
       </div>
     </header>
+
+    <!-- Mobile Navigation Drawer -->
+    <div class="mobile-drawer" id="mobile-drawer" aria-hidden="true">
+      <a href="#hero">The Cart</a>
+      <a href="#menu">Veg &amp; Non-Veg Menu</a>
+      <a href="#craft">Cooking Stations</a>
+      <a href="#faq">FAQ</a>
+      <a href="#schedule">Contact &amp; Bulk Order</a>
+      <a href="tel:7889389156" class="mobile-call-link">📞 Call 7889389156</a>
+    </div>
 
     <!-- Main Scroll Storytelling Content -->
     <main class="page-content" id="page-content">

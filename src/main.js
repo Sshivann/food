@@ -77,7 +77,11 @@ const btnSizzleBoost = document.getElementById('btn-sizzle-boost');
 const sizzleLabel = document.getElementById('sizzle-label');
 const btnLightsMode = document.getElementById('btn-lights-mode');
 const lightsLabel = document.getElementById('lights-label');
+const btnMobileMenu = document.getElementById('btn-mobile-menu');
+const mobileDrawer = document.getElementById('mobile-drawer');
 const toastEl = document.getElementById('toast');
+
+const hasFinePointer = window.matchMedia('(pointer: fine)').matches;
 
 // ------------------------------------------------------------------
 // INIT 3D STREET FOOD SCENE (DIRECT CLICK & DRAG INTERACTIVE)
@@ -89,7 +93,7 @@ const scene3D = new StreetFoodScene(
     openStationCard(stationId, spot);
   },
   (stationId, clientX, clientY) => {
-    if (!stationId || !STATION_META[stationId]) {
+    if (!hasFinePointer || !stationId || !STATION_META[stationId]) {
       hoverTooltipEl.classList.remove('visible');
       return;
     }
@@ -115,8 +119,21 @@ function setOrbitUI(enabled) {
   scene3D.setFreeOrbit(enabled);
   document.body.classList.toggle('explore-3d-mode', enabled);
   btnOrbitMode.classList.toggle('active', enabled);
-  orbitLabel.textContent = enabled ? 'Exit 360° Mode' : '360° Free Orbit';
+  orbitLabel.textContent = enabled ? 'Exit 360°' : '360° Orbit';
 }
+
+function toggleMobileDrawer(forceState = null) {
+  const isOpen = forceState !== null ? forceState : !mobileDrawer.classList.contains('open');
+  mobileDrawer.classList.toggle('open', isOpen);
+  mobileDrawer.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+  btnMobileMenu.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  btnMobileMenu.textContent = isOpen ? '✕' : '☰';
+}
+
+btnMobileMenu.addEventListener('click', () => toggleMobileDrawer());
+mobileDrawer.querySelectorAll('a').forEach((link) => {
+  link.addEventListener('click', () => toggleMobileDrawer(false));
+});
 
 function openWhatsAppWithText(text) {
   const url = `https://wa.me/${BRAND_INFO.whatsappDigits}?text=${encodeURIComponent(text)}`;
