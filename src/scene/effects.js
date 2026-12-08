@@ -25,7 +25,7 @@ export function buildStreetEnvironmentAndEffects() {
     envMapIntensity: 1.25
   });
 
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(24, 72), groundMat);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(24, 48), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   group.add(ground);
@@ -121,7 +121,7 @@ export function buildStreetEnvironmentAndEffects() {
   // ------------------------------------------------------------------
   // 2. RISING STEAM PARTICLE SYSTEM (WOK + FRYER + STEAMER + SOUP)
   // ------------------------------------------------------------------
-  const steamCount = 110;
+  const steamCount = 72;
   const steamPositions = new Float32Array(steamCount * 3);
   const steamSizes = new Float32Array(steamCount);
   const steamAlphas = new Float32Array(steamCount);
@@ -156,7 +156,7 @@ export function buildStreetEnvironmentAndEffects() {
   const steamMat = new THREE.ShaderMaterial({
     uniforms: {
       uMap: { value: spriteTex },
-      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
       uColor: { value: new THREE.Color('#f7f9ff') }
     },
     vertexShader: `
@@ -194,13 +194,13 @@ export function buildStreetEnvironmentAndEffects() {
   // ------------------------------------------------------------------
   // 3. WOK SPARKS & NIGHT MARKET ATMOSPHERIC MOTES
   // ------------------------------------------------------------------
-  const emberCount = 56;
+  const emberCount = 38;
   const emberPositions = new Float32Array(emberCount * 3);
   const emberSizes = new Float32Array(emberCount);
   const emberAlphas = new Float32Array(emberCount);
 
   const emberState = Array.from({ length: emberCount }, (_, i) => {
-    const isWokSpark = i < 30;
+    const isWokSpark = i < 22;
     return {
       isWokSpark,
       age: Math.random() * 2.4,
@@ -221,7 +221,7 @@ export function buildStreetEnvironmentAndEffects() {
   const emberMat = new THREE.ShaderMaterial({
     uniforms: {
       uMap: { value: spriteTex },
-      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
       uColor: { value: new THREE.Color('#ffa238') }
     },
     vertexShader: `

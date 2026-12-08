@@ -16,6 +16,39 @@ let selectedDishId = null;
 const bag = new Map();
 let toastTimer = null;
 
+const STATION_META = {
+  wok: {
+    title: 'High-Flame Wok',
+    hint: 'Click to toss Wok & view Chowmein / Rice',
+    dishes: ['veg-chowmein', 'veg-fried-rice', 'chicken-chowmein', 'chicken-fried-rice']
+  },
+  fryer: {
+    title: 'Kurkure & Roll Fryer',
+    hint: 'Click to sizzle Kurkure Momos & Rolls',
+    dishes: ['veg-kurkure-momo', 'veg-fry-momo', 'paneer-momo-fry', 'spring-roll']
+  },
+  steamer: {
+    title: 'Momo Steamer Stack',
+    hint: 'Click to pop Steamer & order Momos',
+    dishes: ['veg-steam-momo', 'paneer-momo-steam', 'chicken-momo-steam', 'egg-momo']
+  },
+  soup: {
+    title: 'Hot Soup Kettle',
+    hint: 'Click to stir Soup & order Hot Bowls',
+    dishes: ['veg-soup', 'chicken-soup']
+  },
+  lanterns: {
+    title: 'Festive Street Lanterns',
+    hint: 'Click to swing Lanterns!',
+    dishes: []
+  },
+  menuBoard: {
+    title: 'Dream Fast Food Board',
+    hint: 'Click to inspect Menu Board',
+    dishes: ['veg-kurkure-momo', 'veg-chowmein', 'chicken-momo-steam', 'chicken-fried-rice']
+  }
+};
+
 // ------------------------------------------------------------------
 // DOM ELEMENTS
 // ------------------------------------------------------------------
@@ -25,6 +58,12 @@ const menuGrid = document.getElementById('menu-grid');
 const categoryTabs = document.getElementById('category-tabs');
 const faqListEl = document.getElementById('faq-list');
 const enquiryForm = document.getElementById('enquiry-form');
+
+const hoverTooltipEl = document.getElementById('hover-tooltip');
+const stationCardEl = document.getElementById('station-card');
+const stationKickerEl = document.getElementById('station-kicker');
+const stationTitleEl = document.getElementById('station-title');
+const stationDishesEl = document.getElementById('station-dishes');
 
 const bagDrawer = document.getElementById('bag-drawer');
 const bagItemsEl = document.getElementById('bag-items');
@@ -41,11 +80,26 @@ const lightsLabel = document.getElementById('lights-label');
 const toastEl = document.getElementById('toast');
 
 // ------------------------------------------------------------------
-// INIT 3D STREET FOOD SCENE
+// INIT 3D STREET FOOD SCENE (DIRECT CLICK & DRAG INTERACTIVE)
 // ------------------------------------------------------------------
-const scene3D = new StreetFoodScene(canvas, CART_HOTSPOTS, (spot) => {
-  showToast(`Focused on ${spot.title} — ${spot.subtitle}`);
-});
+const scene3D = new StreetFoodScene(
+  canvas,
+  CART_HOTSPOTS,
+  (stationId, spot) => {
+    openStationCard(stationId, spot);
+  },
+  (stationId, clientX, clientY) => {
+    if (!stationId || !STATION_META[stationId]) {
+      hoverTooltipEl.classList.remove('visible');
+      return;
+    }
+    hoverTooltipEl.textContent = STATION_META[stationId].hint;
+    const tipX = Math.max(12, Math.min(Math.round(clientX + 14), window.innerWidth - 280));
+    const tipY = Math.max(82, Math.round(clientY - 40));
+    hoverTooltipEl.style.transform = `translate3d(${tipX}px, ${tipY}px, 0)`;
+    hoverTooltipEl.classList.add('visible');
+  }
+);
 
 // ------------------------------------------------------------------
 // HELPERS
@@ -54,7 +108,7 @@ function showToast(msg) {
   toastEl.textContent = msg;
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
 }
 
 function setOrbitUI(enabled) {
@@ -68,6 +122,57 @@ function openWhatsAppWithText(text) {
   const url = `https://wa.me/${BRAND_INFO.whatsappDigits}?text=${encodeURIComponent(text)}`;
   window.open(url, '_blank', 'noopener,noreferrer');
 }
+
+// ------------------------------------------------------------------
+// STATION QUICK-ORDER POPOVER (3D CLICK)
+// ------------------------------------------------------------------
+function openStationCard(stationId, spot) {
+  const meta = STATION_META[stationId];
+  if (!meta) return;
+
+  if (meta.dishes.length === 0) {
+    showToast(`${meta.title} — swinging in the evening breeze!`);
+    return;
+  }
+
+  stationKickerEl.textContent = spot ? spot.subtitle.toUpperCase() : '3D CART STATION';
+  stationTitleEl.textContent = meta.title;
+  stationDishesEl.innerHTML = '';
+
+  meta.dishes.forEach((dishId) => {
+    const item = MENU_ITEMS.find((m) => m.id === dishId);
+    if (!item) return;
+
+    const row = document.createElement('div');
+    row.className = 'station-dish-row';
+    row.innerHTML = `
+      <div>
+        <strong>${item.name}</strong>
+        <small>₹${item.price} · ${item.portion}</small>
+      </div>
+      <button class="add-dish-btn" type="button">+ Add</button>
+    `;
+    row.querySelector('.add-dish-btn').addEventListener('click', () => addToBag(item));
+    stationDishesEl.appendChild(row);
+  });
+
+  stationCardEl.classList.add('open');
+  stationCardEl.setAttribute('aria-hidden', 'false');
+  scene3D.markOccludersDirty();
+}
+
+function closeStationCard() {
+  stationCardEl.classList.remove('open');
+  stationCardEl.setAttribute('aria-hidden', 'true');
+  scene3D.markOccludersDirty();
+}
+
+document.getElementById('btn-close-station').addEventListener('click', closeStationCard);
+document.getElementById('btn-reset-view').addEventListener('click', () => {
+  closeStationCard();
+  setOrbitUI(false);
+  scene3D.resetCameraView();
+});
 
 // ------------------------------------------------------------------
 // RENDER TRUST METRICS STRIP
@@ -126,6 +231,7 @@ function renderMenu() {
       selectedDishId = item.id;
       setOrbitUI(false);
       scene3D.focusStation(item.station);
+      scene3D.cart.triggerStationAction(item.station);
       renderMenu();
       showToast(`Zooming to ${item.name} station`);
     });
@@ -135,6 +241,7 @@ function renderMenu() {
       addToBag(item);
       setOrbitUI(false);
       scene3D.focusStation(item.station);
+      scene3D.cart.triggerStationAction(item.station);
     });
 
     menuGrid.appendChild(card);
@@ -290,7 +397,6 @@ document.getElementById('btn-place-order').addEventListener('click', () => {
   showToast(`Ticket #${ticketNum} sent to ${BRAND_INFO.name}! Pickup: ${windowSlot} · Call ${BRAND_INFO.phone}`);
 });
 
-// Quick WhatsApp Enquiry Form
 enquiryForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const intent = document.getElementById('enquiry-intent').value;
@@ -335,6 +441,8 @@ document.querySelectorAll('[data-camera-target]').forEach((btn) => {
     const target = btn.dataset.cameraTarget;
     setOrbitUI(false);
     scene3D.focusStation(target);
+    scene3D.cart.triggerStationAction(target);
+    openStationCard(target, null);
   });
 });
 

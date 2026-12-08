@@ -5,7 +5,8 @@ import {
   createAwningTextures,
   createLanternTexture,
   createMenuBoardTexture,
-  createNeonSignTexture
+  createNeonSignTexture,
+  createSoftGlowTexture
 } from './textures.js';
 
 /**
@@ -13,7 +14,7 @@ import {
  * with pinched top swirl and radial pleat ridges.
  */
 function createPleatedMomoGeometry(radius = 0.044) {
-  const geo = new THREE.SphereGeometry(radius, 24, 18);
+  const geo = new THREE.SphereGeometry(radius, 18, 14);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i);
@@ -22,9 +23,8 @@ function createPleatedMomoGeometry(radius = 0.044) {
 
     const r = Math.hypot(x, z);
     const angle = Math.atan2(z, x);
-    const normY = y / radius; // -1..1
+    const normY = y / radius;
 
-    // Flatten bottom, pinch & ridge upper dome into 10 pleats
     if (normY < -0.25) {
       y *= 0.65;
     } else {
@@ -33,7 +33,6 @@ function createPleatedMomoGeometry(radius = 0.044) {
       const scale = 1 + pleat - upperFactor * 0.28;
       x *= scale;
       z *= scale;
-      // Small top pinch nub
       if (normY > 0.72) {
         y += radius * 0.18 * ((normY - 0.72) / 0.28);
       }
@@ -50,36 +49,30 @@ function createPleatedMomoGeometry(radius = 0.044) {
 /**
  * Creates tangled curved chowmein noodle strands using TubeGeometry.
  */
-function createChowmeinCluster(radius = 0.18, strandCount = 16, noodleMat, veggieColors) {
+function createChowmeinCluster(radius = 0.18, strandCount = 12, noodleMat, veggieColors) {
   const cluster = new THREE.Group();
 
   for (let s = 0; s < strandCount; s++) {
     const pts = [];
     const baseAngle = (s / strandCount) * Math.PI * 2;
-    for (let k = 0; k < 6; k++) {
-      const t = k / 5;
+    for (let k = 0; k < 5; k++) {
+      const t = k / 4;
       const a = baseAngle + t * 2.2 + Math.sin(s * 1.7 + k) * 0.45;
       const rad = radius * (0.25 + 0.7 * Math.sin(t * Math.PI + s * 0.3));
       const y = 0.02 + Math.sin(t * Math.PI) * 0.055 + ((s + k) % 3) * 0.006;
       pts.push(new THREE.Vector3(Math.cos(a) * rad, y, Math.sin(a) * rad));
     }
     const curve = new THREE.CatmullRomCurve3(pts);
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.0065, 5, false), noodleMat);
-    tube.castShadow = true;
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.0068, 4, false), noodleMat);
     cluster.add(tube);
   }
 
-  // Julienne capsicum, carrot, and cabbage strips
-  for (let v = 0; v < 22; v++) {
-    const a = (v / 22) * Math.PI * 2 + v * 0.3;
+  const vegMats = veggieColors.map((col) => new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 }));
+  const stripGeo = new THREE.BoxGeometry(0.036, 0.008, 0.01);
+  for (let v = 0; v < 16; v++) {
+    const a = (v / 16) * Math.PI * 2 + v * 0.3;
     const r = radius * (0.2 + ((v * 37) % 65) / 100);
-    const strip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.036, 0.008, 0.01),
-      new THREE.MeshStandardMaterial({
-        color: veggieColors[v % veggieColors.length],
-        roughness: 0.4
-      })
-    );
+    const strip = new THREE.Mesh(stripGeo, vegMats[v % vegMats.length]);
     strip.position.set(Math.cos(a) * r, 0.065 + (v % 3) * 0.008, Math.sin(a) * r);
     strip.rotation.set((v % 5) * 0.15, a * 1.3, (v % 3) * 0.2);
     cluster.add(strip);
@@ -89,12 +82,41 @@ function createChowmeinCluster(radius = 0.18, strandCount = 16, noodleMat, veggi
 }
 
 /**
- * Builds the realistic, detailed 3D Dream Fast Food street cart ("Thela").
+ * Helper to create a cheap additive glow halo sprite (zero post-processing cost).
+ */
+function createGlowSprite(tex, colorHex, scaleX, scaleY, opacity = 0.45) {
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    color: colorHex,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(scaleX, scaleY, 1);
+  return sprite;
+}
+
+/**
+ * Tag every descendant mesh with a station key for fast raycast interaction.
+ */
+function tagInteractive(obj, stationId) {
+  obj.traverse((child) => {
+    if (child.isMesh) {
+      child.userData.stationId = stationId;
+    }
+  });
+}
+
+/**
+ * Builds the 3D Dream Fast Food street cart optimized for locked 60fps + rich click interactivity.
  */
 export function buildStreetFoodCart() {
   const root = new THREE.Group();
+  const glowTex = createSoftGlowTexture();
 
-  // PBR Material Library
+  // Lightweight PBR Materials
   const steelTex = createBrushedSteelTextures();
   steelTex.map.repeat.set(2, 1);
   steelTex.roughnessMap.repeat.set(2, 1);
@@ -104,20 +126,18 @@ export function buildStreetFoodCart() {
     bumpMap: steelTex.bumpMap,
     bumpScale: 0.003,
     roughness: 0.35,
-    metalness: 0.88
+    metalness: 0.85
   });
 
   const panelTex = createCartPanelTextures();
   panelTex.map.repeat.set(2, 1);
   panelTex.bumpMap.repeat.set(2, 1);
-  const cartBodyMat = new THREE.MeshPhysicalMaterial({
+  const cartBodyMat = new THREE.MeshStandardMaterial({
     map: panelTex.map,
     bumpMap: panelTex.bumpMap,
     bumpScale: 0.006,
     roughness: 0.42,
-    metalness: 0.35,
-    clearcoat: 0.3,
-    clearcoatRoughness: 0.35
+    metalness: 0.35
   });
 
   const goldTrimMat = new THREE.MeshStandardMaterial({
@@ -129,13 +149,13 @@ export function buildStreetFoodCart() {
   const darkSteelMat = new THREE.MeshStandardMaterial({
     color: 0x161b26,
     roughness: 0.45,
-    metalness: 0.82
+    metalness: 0.8
   });
 
   const copperGoldMat = new THREE.MeshStandardMaterial({
     color: 0xc97b32,
     roughness: 0.26,
-    metalness: 0.88
+    metalness: 0.86
   });
 
   const rubberMat = new THREE.MeshStandardMaterial({
@@ -144,15 +164,15 @@ export function buildStreetFoodCart() {
     metalness: 0.04
   });
 
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xeaf6ff,
-    transmission: 0.82,
-    opacity: 1,
+  // Fast single-pass transparent glass (avoids expensive double-render transmission pass)
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0xdff4ff,
     transparent: true,
-    roughness: 0.06,
-    ior: 1.5,
-    thickness: 0.02,
-    reflectivity: 0.9
+    opacity: 0.22,
+    roughness: 0.08,
+    metalness: 0.25,
+    envMapIntensity: 1.5,
+    depthWrite: false
   });
 
   // ------------------------------------------------------------------
@@ -164,7 +184,11 @@ export function buildStreetFoodCart() {
   chassis.receiveShadow = true;
   root.add(chassis);
 
-  // Heavy spoked cart wheels with tread grooves
+  const spokeGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.5, 6);
+  const tireGeo = new THREE.TorusGeometry(0.31, 0.058, 12, 28);
+  const rimGeo = new THREE.TorusGeometry(0.25, 0.024, 8, 24);
+  const hubGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.13, 14);
+
   [
     [-1.68, 0.35, -0.15],
     [1.68, 0.35, -0.15]
@@ -172,21 +196,21 @@ export function buildStreetFoodCart() {
     const wheelGroup = new THREE.Group();
     wheelGroup.position.set(wx, wy, wz);
 
-    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.058, 16, 36), rubberMat);
+    const tire = new THREE.Mesh(tireGeo, rubberMat);
     tire.rotation.y = Math.PI / 2;
     tire.castShadow = true;
     wheelGroup.add(tire);
 
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.024, 12, 32), goldTrimMat);
+    const rim = new THREE.Mesh(rimGeo, goldTrimMat);
     rim.rotation.y = Math.PI / 2;
     wheelGroup.add(rim);
 
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.13, 18), copperGoldMat);
+    const hub = new THREE.Mesh(hubGeo, copperGoldMat);
     hub.rotation.z = Math.PI / 2;
     wheelGroup.add(hub);
 
     for (let s = 0; s < 10; s++) {
-      const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.5, 8), brushedSteelMat);
+      const spoke = new THREE.Mesh(spokeGeo, brushedSteelMat);
       spoke.rotation.x = (s * Math.PI) / 5;
       wheelGroup.add(spoke);
     }
@@ -194,73 +218,68 @@ export function buildStreetFoodCart() {
     root.add(wheelGroup);
   });
 
-  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 3.48, 14), darkSteelMat);
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 3.48, 10), darkSteelMat);
   axle.rotation.z = Math.PI / 2;
   axle.position.set(0, 0.35, -0.15);
   root.add(axle);
 
-  // Front tubular stabilizer legs with rubber leveling pads
   [-1.3, 1.3].forEach((lx) => {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.44, 12), darkSteelMat);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.44, 10), darkSteelMat);
     leg.position.set(lx, 0.22, 0.54);
     leg.castShadow = true;
     root.add(leg);
 
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.04, 14), rubberMat);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.04, 12), rubberMat);
     foot.position.set(lx, 0.02, 0.54);
     root.add(foot);
   });
 
-  // Push-handles with ribbed rubber grips
   [-0.54, 0.54].forEach((hz) => {
-    const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.52, 10), brushedSteelMat);
+    const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.52, 8), brushedSteelMat);
     handleBar.rotation.z = Math.PI / 2;
     handleBar.position.set(-1.78, 0.94, hz);
-    handleBar.castShadow = true;
     root.add(handleBar);
 
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.18, 12), rubberMat);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.18, 10), rubberMat);
     grip.rotation.z = Math.PI / 2;
     grip.position.set(-1.95, 0.94, hz);
     root.add(grip);
   });
 
-  // Authentic Red LPG Gas Cylinder tucked on left end + braided gas hose to wok
+  // Authentic Red LPG Gas Cylinder + orange gas hose
   const lpgGroup = new THREE.Group();
   lpgGroup.position.set(-1.76, 0, 0.34);
 
-  const lpgRedMat = new THREE.MeshPhysicalMaterial({
+  const lpgRedMat = new THREE.MeshStandardMaterial({
     color: 0xc22119,
-    roughness: 0.38,
-    metalness: 0.35,
-    clearcoat: 0.28
+    roughness: 0.36,
+    metalness: 0.35
   });
-  const lpgBody = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.46, 20), lpgRedMat);
+  const lpgBody = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.46, 16), lpgRedMat);
   lpgBody.position.y = 0.28;
   lpgBody.castShadow = true;
   lpgGroup.add(lpgBody);
 
   const lpgDome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.16, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.SphereGeometry(0.16, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
     lpgRedMat
   );
   lpgDome.position.y = 0.51;
   lpgGroup.add(lpgDome);
 
-  const lpgBaseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.06, 18), darkSteelMat);
+  const lpgBaseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.06, 14), darkSteelMat);
   lpgBaseRing.position.y = 0.03;
   lpgGroup.add(lpgBaseRing);
 
-  const lpgCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.11, 16, 1, true), lpgRedMat);
+  const lpgCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.11, 14, 1, true), lpgRedMat);
   lpgCollar.position.y = 0.67;
   lpgGroup.add(lpgCollar);
 
-  const regulator = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.06, 12), copperGoldMat);
+  const regulator = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.06, 10), copperGoldMat);
   regulator.position.y = 0.67;
   lpgGroup.add(regulator);
   root.add(lpgGroup);
 
-  // Braided gas hose curving up from LPG regulator to wok burner
   const hoseCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-1.76, 0.69, 0.34),
     new THREE.Vector3(-1.68, 0.98, 0.26),
@@ -268,14 +287,13 @@ export function buildStreetFoodCart() {
     new THREE.Vector3(-1.12, 1.44, 0.12)
   ]);
   const gasHose = new THREE.Mesh(
-    new THREE.TubeGeometry(hoseCurve, 18, 0.014, 8, false),
+    new THREE.TubeGeometry(hoseCurve, 14, 0.014, 6, false),
     new THREE.MeshStandardMaterial({ color: 0xe66a1c, roughness: 0.75 })
   );
-  gasHose.castShadow = true;
   root.add(gasHose);
 
   // ------------------------------------------------------------------
-  // 2. PAINTED SHEET-METAL BODY, BRUSHED COUNTER & BACKSPLASH RACK
+  // 2. PAINTED SHEET-METAL BODY, BRUSHED COUNTER & BACKSPLASH
   // ------------------------------------------------------------------
   const body = new THREE.Mesh(new THREE.BoxGeometry(3.08, 0.84, 1.34), cartBodyMat);
   body.position.set(0, 0.92, 0);
@@ -300,15 +318,9 @@ export function buildStreetFoodCart() {
   counterTop.receiveShadow = true;
   root.add(counterTop);
 
-  // Front stainless customer serving ledge
   const servingLedge = new THREE.Mesh(
     new THREE.BoxGeometry(3.04, 0.055, 0.36),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x1b1d22,
-      roughness: 0.35,
-      metalness: 0.28,
-      clearcoat: 0.45
-    })
+    new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.35, metalness: 0.32 })
   );
   servingLedge.position.set(0, 1.24, 0.83);
   servingLedge.castShadow = true;
@@ -324,16 +336,13 @@ export function buildStreetFoodCart() {
 
   const backSplash = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.34, 0.055), brushedSteelMat);
   backSplash.position.set(0, 1.54, -0.65);
-  backSplash.castShadow = true;
   root.add(backSplash);
 
-  // Hanging utensil rail along the backsplash + skimmer, spatula, tongs
-  const utensilRail = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 2.5, 8), brushedSteelMat);
+  const utensilRail = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 2.5, 6), brushedSteelMat);
   utensilRail.rotation.z = Math.PI / 2;
   utensilRail.position.set(0, 1.65, -0.59);
   root.add(utensilRail);
 
-  // Perforated fry skimmer (jhara) & wok spatula hanging on rail
   [-0.55, -0.15, 0.85].forEach((ux, idx) => {
     const uGroup = new THREE.Group();
     uGroup.position.set(ux, 1.65, -0.58);
@@ -342,7 +351,7 @@ export function buildStreetFoodCart() {
     uGroup.add(stem);
 
     if (idx === 0) {
-      const scoop = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.01, 14), brushedSteelMat);
+      const scoop = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.01, 12), brushedSteelMat);
       scoop.rotation.x = Math.PI / 2;
       scoop.position.y = -0.23;
       uGroup.add(scoop);
@@ -351,7 +360,10 @@ export function buildStreetFoodCart() {
       blade.position.y = -0.23;
       uGroup.add(blade);
     } else {
-      const bowlTip = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), brushedSteelMat);
+      const bowlTip = new THREE.Mesh(
+        new THREE.SphereGeometry(0.036, 8, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+        brushedSteelMat
+      );
       bowlTip.position.y = -0.22;
       uGroup.add(bowlTip);
     }
@@ -361,13 +373,14 @@ export function buildStreetFoodCart() {
   // ------------------------------------------------------------------
   // 3. CANOPY POSTS, WOVEN AWNING, OVERHEAD LAMPS & NEON SIGN
   // ------------------------------------------------------------------
+  const postGeo = new THREE.CylinderGeometry(0.038, 0.038, 1.48, 10);
   [
     [-1.48, 2.08, -0.62],
     [1.48, 2.08, -0.62],
     [-1.48, 2.08, 0.62],
     [1.48, 2.08, 0.62]
   ].forEach(([px, py, pz]) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 1.48, 12), darkSteelMat);
+    const post = new THREE.Mesh(postGeo, darkSteelMat);
     post.position.set(px, py, pz);
     post.castShadow = true;
     root.add(post);
@@ -396,19 +409,14 @@ export function buildStreetFoodCart() {
   const valanceFlaps = [];
   const flapCount = 12;
   const flapW = 3.46 / flapCount;
+  const flapGeo = new THREE.BoxGeometry(flapW - 0.015, 0.18, 0.016);
+  const flapOrangeMat = new THREE.MeshStandardMaterial({ color: 0xeb982d, roughness: 0.86, side: THREE.DoubleSide });
+  const flapCreamMat = new THREE.MeshStandardMaterial({ color: 0xfff3db, roughness: 0.86, side: THREE.DoubleSide });
+
   for (let i = 0; i < flapCount; i++) {
-    const flapColor = i % 2 === 0 ? 0xeb982d : 0xfff3db;
-    const flapMat = new THREE.MeshStandardMaterial({
-      color: flapColor,
-      bumpMap: awningTex.bumpMap,
-      bumpScale: 0.008,
-      roughness: 0.86,
-      side: THREE.DoubleSide
-    });
     const flapPivot = new THREE.Group();
     flapPivot.position.set(-1.73 + flapW * (i + 0.5), -0.19, 1.07);
-
-    const flap = new THREE.Mesh(new THREE.BoxGeometry(flapW - 0.015, 0.18, 0.016), flapMat);
+    const flap = new THREE.Mesh(flapGeo, i % 2 === 0 ? flapOrangeMat : flapCreamMat);
     flap.position.y = -0.09;
     flapPivot.add(flap);
     awningGroup.add(flapPivot);
@@ -416,7 +424,15 @@ export function buildStreetFoodCart() {
   }
   root.add(awningGroup);
 
-  // Two industrial enamel hanging dome lights over the cooking deck
+  // Two industrial enamel hanging dome lights (1 shared warm deck light for speed)
+  const shadeMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1c22,
+    roughness: 0.35,
+    metalness: 0.65,
+    side: THREE.DoubleSide
+  });
+  const domeBulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4a0 });
+
   [-0.75, 0.72].forEach((lx) => {
     const lampGroup = new THREE.Group();
     lampGroup.position.set(lx, 2.66, 0.15);
@@ -425,27 +441,26 @@ export function buildStreetFoodCart() {
     cord.position.y = 0.1;
     lampGroup.add(cord);
 
-    const shade = new THREE.Mesh(
-      new THREE.ConeGeometry(0.14, 0.1, 18, 1, true),
-      new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.35, metalness: 0.65, side: THREE.DoubleSide })
-    );
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.1, 14, 1, true), shadeMat);
     lampGroup.add(shade);
 
-    const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.04, 12, 12),
-      new THREE.MeshStandardMaterial({ color: 0xfff3cf, emissive: 0xffca6b, emissiveIntensity: 3.2 })
-    );
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 10), domeBulbMat);
     bulb.position.y = -0.03;
     lampGroup.add(bulb);
 
-    const deckSpot = new THREE.PointLight(0xffcb78, 1.35, 3.2, 1.6);
-    deckSpot.position.y = -0.12;
-    lampGroup.add(deckSpot);
+    const halo = createGlowSprite(glowTex, 0xffc663, 0.42, 0.42, 0.5);
+    halo.position.y = -0.04;
+    lampGroup.add(halo);
 
     root.add(lampGroup);
   });
 
-  // Backlit Dream Fast Food Acrylic Signboard
+  // Single centralized warm overhead worktop PointLight (replaces 4 redundant lights)
+  const deckLight = new THREE.PointLight(0xffcb78, 2.1, 5.2, 1.5);
+  deckLight.position.set(0.1, 2.45, 0.25);
+  root.add(deckLight);
+
+  // Backlit Dream Fast Food Signboard with fast additive glow halo
   const neonTex = createNeonSignTexture();
   const signGroup = new THREE.Group();
   signGroup.position.set(0, 3.26, 0.34);
@@ -462,39 +477,41 @@ export function buildStreetFoodCart() {
     map: neonTex,
     emissiveMap: neonTex,
     emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 1.7,
+    emissiveIntensity: 1.45,
     roughness: 0.22
   });
   const signFace = new THREE.Mesh(new THREE.PlaneGeometry(2.02, 0.52), signFaceMat);
   signFace.position.z = 0.048;
   signGroup.add(signFace);
 
+  const signGlow = createGlowSprite(glowTex, 0xf6b65b, 2.9, 1.15, 0.34);
+  signGlow.position.z = 0.08;
+  signGroup.add(signGlow);
+
   [-0.8, 0.8].forEach((sx) => {
-    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 8), goldTrimMat);
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 6), goldTrimMat);
     strut.position.set(sx, -0.38, -0.04);
     signGroup.add(strut);
   });
   root.add(signGroup);
 
   // Festoon string bulbs along eaves
-  const bulbMat = new THREE.MeshStandardMaterial({
-    color: 0xfff0b8,
-    emissive: 0xffc642,
-    emissiveIntensity: 3.0,
-    roughness: 0.15
-  });
-  const festoonBulbs = [];
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffdf80 });
+  const bulbGeo = new THREE.SphereGeometry(0.028, 8, 8);
   for (let i = 0; i < 9; i++) {
     const t = i / 8;
     const bx = THREE.MathUtils.lerp(-1.5, 1.5, t);
     const sag = Math.sin(t * Math.PI) * 0.1;
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 12), bulbMat);
+    const bulb = new THREE.Mesh(bulbGeo, bulbMat);
     bulb.position.set(bx, 2.57 - sag, 1.1);
     root.add(bulb);
-    festoonBulbs.push(bulb);
+
+    const bulbGlow = createGlowSprite(glowTex, 0xffc642, 0.24, 0.24, 0.48);
+    bulbGlow.position.copy(bulb.position);
+    root.add(bulbGlow);
   }
 
-  // Hanging festive lanterns
+  // Hanging festive lanterns (clickable to swing!)
   const lanternConfigs = [
     { x: -1.44, y: 2.54, z: 1.07, symbol: '✦', color: '#f5a623', scale: 1.0, phase: 0.0 },
     { x: 1.44, y: 2.54, z: 1.07, symbol: '✦', color: '#ffb830', scale: 1.0, phase: 2.4 }
@@ -514,17 +531,16 @@ export function buildStreetFoodCart() {
       map: lTex,
       emissiveMap: lTex,
       emissive: new THREE.Color('#ffaa2b'),
-      emissiveIntensity: 1.85,
+      emissiveIntensity: 1.55,
       roughness: 0.5
     });
 
-    const lanternBody = new THREE.Mesh(new THREE.SphereGeometry(0.145 * cfg.scale, 20, 18), lMat);
+    const lanternBody = new THREE.Mesh(new THREE.SphereGeometry(0.145 * cfg.scale, 16, 14), lMat);
     lanternBody.scale.set(0.85, 1.32, 0.85);
     lanternBody.position.y = -0.34;
-    lanternBody.castShadow = true;
     pivot.add(lanternBody);
 
-    const capGeo = new THREE.CylinderGeometry(0.08 * cfg.scale, 0.08 * cfg.scale, 0.035, 14);
+    const capGeo = new THREE.CylinderGeometry(0.08 * cfg.scale, 0.08 * cfg.scale, 0.035, 10);
     const topCap = new THREE.Mesh(capGeo, darkSteelMat);
     topCap.position.y = -0.16;
     pivot.add(topCap);
@@ -533,12 +549,13 @@ export function buildStreetFoodCart() {
     botCap.position.y = -0.52;
     pivot.add(botCap);
 
-    const lanternLight = new THREE.PointLight(0xffb13d, 1.5, 4.6, 1.6);
-    lanternLight.position.set(0, -0.34, 0.08);
-    pivot.add(lanternLight);
+    const lanternGlow = createGlowSprite(glowTex, 0xffaa33, 0.72, 0.85, 0.42);
+    lanternGlow.position.y = -0.34;
+    pivot.add(lanternGlow);
 
+    tagInteractive(pivot, 'lanterns');
     root.add(pivot);
-    lanterns.push({ pivot, material: lMat, light: lanternLight, phase: cfg.phase });
+    lanterns.push({ pivot, material: lMat, phase: cfg.phase, burstSwing: 0 });
   });
 
   // ------------------------------------------------------------------
@@ -552,13 +569,11 @@ export function buildStreetFoodCart() {
   stoveBase.castShadow = true;
   wokStation.add(stoveBase);
 
-  // Cast-iron spider grate
-  const grateRing = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.016, 10, 24), darkSteelMat);
+  const grateRing = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.016, 8, 20), darkSteelMat);
   grateRing.rotation.x = Math.PI / 2;
   grateRing.position.y = 0.155;
   wokStation.add(grateRing);
 
-  // Animated blue-core & orange-tip gas flame cones
   const flameJets = [];
   const blueFlameMat = new THREE.MeshBasicMaterial({
     color: 0x2e9dff,
@@ -572,17 +587,19 @@ export function buildStreetFoodCart() {
     opacity: 0.72,
     blending: THREE.AdditiveBlending
   });
+  const innerJetGeo = new THREE.ConeGeometry(0.018, 0.07, 6);
+  const outerTipGeo = new THREE.ConeGeometry(0.012, 0.06, 6);
 
   for (let j = 0; j < 10; j++) {
     const a = (j / 10) * Math.PI * 2;
     const jetPivot = new THREE.Group();
     jetPivot.position.set(Math.cos(a) * 0.14, 0.15, Math.sin(a) * 0.14);
 
-    const innerJet = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.07, 8), blueFlameMat);
+    const innerJet = new THREE.Mesh(innerJetGeo, blueFlameMat);
     innerJet.position.y = 0.035;
     jetPivot.add(innerJet);
 
-    const outerTip = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.06, 8), tipFlameMat);
+    const outerTip = new THREE.Mesh(outerTipGeo, tipFlameMat);
     outerTip.position.y = 0.06;
     jetPivot.add(outerTip);
 
@@ -590,44 +607,37 @@ export function buildStreetFoodCart() {
     flameJets.push({ pivot: jetPivot, phase: j * 0.75 });
   }
 
-  const wokLight = new THREE.PointLight(0xff8c2b, 1.9, 3.0, 1.8);
+  const wokLight = new THREE.PointLight(0xff8c2b, 1.85, 3.0, 1.8);
   wokLight.position.set(0, 0.36, 0.05);
   wokStation.add(wokLight);
 
-  // Seasoned carbon-steel wok with realistic tangled chowmein strands
   const wokPivot = new THREE.Group();
   wokPivot.position.y = 0.19;
 
   const wokBowl = new THREE.Mesh(
-    new THREE.SphereGeometry(0.28, 28, 16, 0, Math.PI * 2, Math.PI * 0.54, Math.PI * 0.46),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.SphereGeometry(0.28, 22, 12, 0, Math.PI * 2, Math.PI * 0.54, Math.PI * 0.46),
+    new THREE.MeshStandardMaterial({
       color: 0x181c24,
-      roughness: 0.3,
+      roughness: 0.28,
       metalness: 0.88,
-      clearcoat: 0.25,
       side: THREE.DoubleSide
     })
   );
   wokBowl.position.y = 0.16;
-  wokBowl.castShadow = true;
   wokPivot.add(wokBowl);
 
-  const wokHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.34, 10), darkSteelMat);
+  const wokHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.34, 8), darkSteelMat);
   wokHandle.rotation.z = Math.PI / 2.6;
   wokHandle.position.set(-0.35, 0.16, 0.08);
   wokPivot.add(wokHandle);
 
-  const noodleMat = new THREE.MeshPhysicalMaterial({
-    color: 0xe6a135,
-    roughness: 0.38,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.25
-  });
-  const chowmeinCluster = createChowmeinCluster(0.19, 18, noodleMat, [0x2ea644, 0xe84a22, 0xffd24c]);
+  const noodleMat = new THREE.MeshStandardMaterial({ color: 0xe6a135, roughness: 0.35 });
+  const chowmeinCluster = createChowmeinCluster(0.19, 12, noodleMat, [0x2ea644, 0xe84a22, 0xffd24c]);
   chowmeinCluster.position.y = 0.04;
   wokPivot.add(chowmeinCluster);
 
   wokStation.add(wokPivot);
+  tagInteractive(wokStation, 'wok');
   root.add(wokStation);
 
   // ------------------------------------------------------------------
@@ -641,30 +651,29 @@ export function buildStreetFoodCart() {
   fryerTank.castShadow = true;
   fryerStation.add(fryerTank);
 
-  const oilMat = new THREE.MeshPhysicalMaterial({
+  const oilMat = new THREE.MeshStandardMaterial({
     color: 0xe39414,
     emissive: 0x6b3a00,
     emissiveIntensity: 0.35,
-    roughness: 0.08,
-    clearcoat: 0.9,
-    metalness: 0.05
+    roughness: 0.12,
+    metalness: 0.1
   });
   const oilSurface = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.36), oilMat);
   oilSurface.rotation.x = -Math.PI / 2;
   oilSurface.position.y = 0.142;
   fryerStation.add(oilSurface);
 
-  // Crunchy cornflake-crusted Kurkure momos in wire basket
-  const crispyMat = new THREE.MeshStandardMaterial({ color: 0xd9791a, roughness: 0.78 });
+  const crispyMat = new THREE.MeshStandardMaterial({ color: 0xd9791a, roughness: 0.75 });
+  const kurkureCoreGeo = new THREE.DodecahedronGeometry(0.038, 1);
+  const flakeGeo = new THREE.TetrahedronGeometry(0.016);
   const kurkurePieces = [];
+
   for (let k = 0; k < 4; k++) {
     const kGroup = new THREE.Group();
     kGroup.position.set(-0.11 + k * 0.074, 0.158, -0.07);
-    const core = new THREE.Mesh(new THREE.DodecahedronGeometry(0.038, 1), crispyMat);
-    kGroup.add(core);
-    // Crunchy crumb flakes
-    for (let c = 0; c < 5; c++) {
-      const flake = new THREE.Mesh(new THREE.TetrahedronGeometry(0.016), crispyMat);
+    kGroup.add(new THREE.Mesh(kurkureCoreGeo, crispyMat));
+    for (let c = 0; c < 4; c++) {
+      const flake = new THREE.Mesh(flakeGeo, crispyMat);
       flake.position.set(((c % 3) - 1) * 0.022, 0.015, ((c % 2) - 0.5) * 0.022);
       flake.rotation.set(c, c * 1.4, 0);
       kGroup.add(flake);
@@ -673,26 +682,25 @@ export function buildStreetFoodCart() {
     kurkurePieces.push({ mesh: kGroup, baseY: 0.158, phase: k * 1.1 });
   }
 
-  // Two golden Spring Rolls with diagonal cut ends showing filling
+  const rollGeo = new THREE.CylinderGeometry(0.027, 0.027, 0.17, 10);
   for (let r = 0; r < 2; r++) {
-    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.17, 14), crispyMat);
+    const roll = new THREE.Mesh(rollGeo, crispyMat);
     roll.rotation.z = Math.PI / 2;
     roll.rotation.y = r === 0 ? 0.12 : -0.1;
     roll.position.set(-0.04 + r * 0.06, 0.162, 0.08);
     fryerStation.add(roll);
   }
+  tagInteractive(fryerStation, 'fryer');
   root.add(fryerStation);
 
-  // Glass Display Sneeze-Guard along front-left/center counter
   const glassGuard = new THREE.Group();
   glassGuard.position.set(-0.35, 1.62, 0.58);
-  const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.42, 0.015), glassMat);
-  glassGuard.add(frontGlass);
+  glassGuard.add(new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.42, 0.015), glassMat));
   const topGlass = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.015, 0.24), glassMat);
   topGlass.position.set(0, 0.21, -0.11);
   glassGuard.add(topGlass);
   [-0.76, 0.76].forEach((gx) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.44, 8), brushedSteelMat);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.44, 6), brushedSteelMat);
     post.position.set(gx, 0, 0);
     glassGuard.add(post);
   });
@@ -705,25 +713,24 @@ export function buildStreetFoodCart() {
   steamerGroup.position.set(0.42, 1.39, -0.06);
 
   const momoGeo = createPleatedMomoGeometry(0.044);
-  const momoDoughMat = new THREE.MeshPhysicalMaterial({
+  const momoDoughMat = new THREE.MeshStandardMaterial({
     color: 0xfff2db,
-    roughness: 0.45,
-    sheen: 0.55,
-    sheenColor: new THREE.Color(0xffe5bd),
-    clearcoat: 0.18,
-    clearcoatRoughness: 0.4
+    roughness: 0.46,
+    metalness: 0.04
   });
 
-  const potTiers = [0.09, 0.23, 0.37];
-  potTiers.forEach((ty, idx) => {
-    const tier = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.135, 28), brushedSteelMat);
+  const potTierGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.135, 22);
+  const potHandleGeo = new THREE.TorusGeometry(0.032, 0.008, 6, 10);
+
+  [0.09, 0.23, 0.37].forEach((ty, idx) => {
+    const tier = new THREE.Mesh(potTierGeo, brushedSteelMat);
     tier.position.y = ty;
     tier.castShadow = true;
     tier.receiveShadow = true;
     steamerGroup.add(tier);
 
     [-0.26, 0.26].forEach((hx) => {
-      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.008, 8, 12), darkSteelMat);
+      const handle = new THREE.Mesh(potHandleGeo, darkSteelMat);
       handle.position.set(hx, ty, 0);
       steamerGroup.add(handle);
     });
@@ -746,15 +753,16 @@ export function buildStreetFoodCart() {
   steamerLid.position.set(0.05, 0.455, -0.04);
   steamerLid.rotation.z = -0.14;
 
-  const lidDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.248, 0.248, 0.035, 28), brushedSteelMat);
+  const lidDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.248, 0.248, 0.035, 22), brushedSteelMat);
   lidDisk.castShadow = true;
   steamerLid.add(lidDisk);
 
-  const lidKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.04, 12), darkSteelMat);
+  const lidKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.04, 10), darkSteelMat);
   lidKnob.position.y = 0.035;
   steamerLid.add(lidKnob);
 
   steamerGroup.add(steamerLid);
+  tagInteractive(steamerGroup, 'steamer');
   root.add(steamerGroup);
 
   // ------------------------------------------------------------------
@@ -763,63 +771,60 @@ export function buildStreetFoodCart() {
   const soupGroup = new THREE.Group();
   soupGroup.position.set(1.06, 1.39, -0.06);
 
-  const soupPot = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.22, 0.32, 28), copperGoldMat);
+  const soupPot = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.22, 0.32, 22), copperGoldMat);
   soupPot.position.y = 0.16;
   soupPot.castShadow = true;
   soupPot.receiveShadow = true;
   soupGroup.add(soupPot);
 
-  const soupMat = new THREE.MeshPhysicalMaterial({
+  const soupMat = new THREE.MeshStandardMaterial({
     color: 0xd45b18,
     emissive: 0x611c03,
     emissiveIntensity: 0.45,
-    roughness: 0.08,
-    clearcoat: 0.95
+    roughness: 0.12
   });
-  const soupSurface = new THREE.Mesh(new THREE.CircleGeometry(0.225, 24), soupMat);
+  const soupSurface = new THREE.Mesh(new THREE.CircleGeometry(0.225, 20), soupMat);
   soupSurface.rotation.x = -Math.PI / 2;
   soupSurface.position.y = 0.305;
   soupGroup.add(soupSurface);
 
-  // Floating soup garnish bits (corn & scallions)
-  for (let g = 0; g < 10; g++) {
-    const a = (g / 10) * Math.PI * 2;
-    const bit = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.01, 0.01, 0.005, 8),
-      new THREE.MeshStandardMaterial({ color: g % 2 === 0 ? 0x3da846 : 0xffd24c, roughness: 0.4 })
-    );
+  const bitGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.005, 6);
+  const greenBitMat = new THREE.MeshStandardMaterial({ color: 0x3da846, roughness: 0.4 });
+  const cornBitMat = new THREE.MeshStandardMaterial({ color: 0xffd24c, roughness: 0.4 });
+  for (let g = 0; g < 8; g++) {
+    const a = (g / 8) * Math.PI * 2;
+    const bit = new THREE.Mesh(bitGeo, g % 2 === 0 ? greenBitMat : cornBitMat);
     bit.position.set(Math.cos(a) * 0.11, 0.308, Math.sin(a) * 0.11);
     soupGroup.add(bit);
   }
 
-  const ladle = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.4, 8), brushedSteelMat);
+  const ladle = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.4, 6), brushedSteelMat);
   ladle.position.set(0.1, 0.4, 0.07);
   ladle.rotation.z = -0.45;
   ladle.rotation.x = 0.3;
   soupGroup.add(ladle);
+  tagInteractive(soupGroup, 'soup');
   root.add(soupGroup);
 
   // Plated Pleated Momos + Glossy Red Chili Chutney on front serving ledge
   const momoPlate = new THREE.Group();
   momoPlate.position.set(0.08, 1.275, 0.83);
 
-  const ceramicBlackMat = new THREE.MeshPhysicalMaterial({
+  const ceramicBlackMat = new THREE.MeshStandardMaterial({
     color: 0x141720,
     roughness: 0.18,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12
+    metalness: 0.1
   });
-  const plateMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.12, 0.024, 24), ceramicBlackMat);
-  plateMesh.castShadow = true;
+  const plateMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.12, 0.024, 18), ceramicBlackMat);
   momoPlate.add(plateMesh);
 
-  const chutneyCup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.032, 16), ceramicBlackMat);
+  const chutneyCup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.032, 14), ceramicBlackMat);
   chutneyCup.position.y = 0.025;
   momoPlate.add(chutneyCup);
 
   const redChutney = new THREE.Mesh(
-    new THREE.CircleGeometry(0.04, 16),
-    new THREE.MeshPhysicalMaterial({ color: 0xc91a10, roughness: 0.12, clearcoat: 0.9 })
+    new THREE.CircleGeometry(0.04, 14),
+    new THREE.MeshStandardMaterial({ color: 0xc91a10, roughness: 0.12 })
   );
   redChutney.rotation.x = -Math.PI / 2;
   redChutney.position.y = 0.042;
@@ -830,44 +835,41 @@ export function buildStreetFoodCart() {
     const pm = new THREE.Mesh(momoGeo, momoDoughMat);
     pm.scale.setScalar(0.84);
     pm.position.set(Math.cos(a) * 0.098, 0.035, Math.sin(a) * 0.098);
-    pm.castShadow = true;
     momoPlate.add(pm);
   }
+  tagInteractive(momoPlate, 'steamer');
   root.add(momoPlate);
 
-  // Plated Chowmein Bowl with tangled noodles on front serving ledge
+  // Plated Chowmein Bowl
   const chowmeinPlate = new THREE.Group();
   chowmeinPlate.position.set(0.86, 1.275, 0.83);
 
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.088, 0.085, 24), ceramicBlackMat);
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.088, 0.085, 18), ceramicBlackMat);
   bowl.position.y = 0.04;
-  bowl.castShadow = true;
   chowmeinPlate.add(bowl);
 
-  const plateNoodles = createChowmeinCluster(0.11, 10, noodleMat, [0x2ea644, 0xe84a22, 0xffd24c]);
+  const plateNoodles = createChowmeinCluster(0.11, 8, noodleMat, [0x2ea644, 0xe84a22, 0xffd24c]);
   plateNoodles.position.y = 0.055;
   chowmeinPlate.add(plateNoodles);
+  tagInteractive(chowmeinPlate, 'wok');
   root.add(chowmeinPlate);
 
-  // Translucent Sauce Bottles & Steel Cup on left serving ledge
+  // Squeeze bottles on left ledge
+  const bottleGeo = new THREE.CylinderGeometry(0.028, 0.03, 0.15, 10);
+  const nozzleGeo = new THREE.ConeGeometry(0.012, 0.045, 8);
   [0xd9291b, 0xffc83b, 0x22993c].forEach((col, i) => {
-    const bMat = new THREE.MeshPhysicalMaterial({
-      color: col,
-      roughness: 0.24,
-      clearcoat: 0.6
-    });
-    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.15, 14), bMat);
+    const bMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.25 });
+    const bottle = new THREE.Mesh(bottleGeo, bMat);
     bottle.position.set(-0.82 + i * 0.075, 1.345, 0.83);
-    bottle.castShadow = true;
     root.add(bottle);
 
-    const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.045, 12), bMat);
+    const nozzle = new THREE.Mesh(nozzleGeo, bMat);
     nozzle.position.set(-0.82 + i * 0.075, 1.44, 0.83);
     root.add(nozzle);
   });
 
   // ------------------------------------------------------------------
-  // 8. STANDING MENU BOARD, STREET STOOLS & TRASH BIN
+  // 8. STANDING MENU BOARD & STREET STOOLS
   // ------------------------------------------------------------------
   const menuBoardGroup = new THREE.Group();
   menuBoardGroup.position.set(-2.22, 0, 0.56);
@@ -892,9 +894,12 @@ export function buildStreetFoodCart() {
   backLeg.rotation.x = 0.18;
   backLeg.castShadow = true;
   menuBoardGroup.add(backLeg);
+  tagInteractive(menuBoardGroup, 'menuBoard');
   root.add(menuBoardGroup);
 
-  // Two detailed street stools with circular footrest rings
+  const stoolSeatGeo = new THREE.CylinderGeometry(0.2, 0.19, 0.055, 16);
+  const stoolRingGeo = new THREE.TorusGeometry(0.14, 0.011, 6, 18);
+  const stoolLegGeo = new THREE.CylinderGeometry(0.017, 0.013, 0.7, 8);
   [
     [0.24, 1.34],
     [1.04, 1.28]
@@ -902,74 +907,118 @@ export function buildStreetFoodCart() {
     const stool = new THREE.Group();
     stool.position.set(sx, 0, sz);
 
-    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.19, 0.055, 22), goldTrimMat);
+    const seat = new THREE.Mesh(stoolSeatGeo, goldTrimMat);
     seat.position.y = 0.68;
     seat.castShadow = true;
     stool.add(seat);
 
-    const footRing = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.011, 8, 22), brushedSteelMat);
+    const footRing = new THREE.Mesh(stoolRingGeo, brushedSteelMat);
     footRing.rotation.x = Math.PI / 2;
     footRing.position.y = 0.24;
     stool.add(footRing);
 
     for (let l = 0; l < 4; l++) {
       const angle = (l / 4) * Math.PI * 2 + Math.PI / 4;
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.013, 0.7, 10), darkSteelMat);
+      const leg = new THREE.Mesh(stoolLegGeo, darkSteelMat);
       leg.position.set(Math.cos(angle) * 0.12, 0.34, Math.sin(angle) * 0.12);
       leg.rotation.z = Math.cos(angle) * 0.12;
       leg.rotation.x = -Math.sin(angle) * 0.12;
-      leg.castShadow = true;
       stool.add(leg);
     }
     root.add(stool);
   });
 
   // ------------------------------------------------------------------
-  // ANIMATION LOOP
+  // INTERACTION BURST STATE (CLICKING STATIONS PLAYS SATISFYING MOTION)
   // ------------------------------------------------------------------
-  function update(elapsed, sizzleBoost = 1.0) {
+  const bursts = {
+    wok: 0,
+    fryer: 0,
+    steamer: 0,
+    soup: 0,
+    lanterns: 0
+  };
+  let hoveredStation = null;
+
+  function triggerStationAction(stationId) {
+    if (stationId in bursts) {
+      bursts[stationId] = 1.0;
+    }
+    if (stationId === 'lanterns') {
+      lanterns.forEach((l) => {
+        l.burstSwing = 1.0;
+      });
+    }
+  }
+
+  function setHoveredStation(stationId) {
+    hoveredStation = stationId;
+  }
+
+  // ------------------------------------------------------------------
+  // ANIMATION LOOP (LIGHTWEIGHT & SMOOTH)
+  // ------------------------------------------------------------------
+  function update(dt, elapsed, sizzleBoost = 1.0) {
+    // Decay interactive bursts smoothly
+    for (const key of Object.keys(bursts)) {
+      if (bursts[key] > 0) {
+        bursts[key] = Math.max(0, bursts[key] - dt * 1.35);
+      }
+    }
+
     lanterns.forEach((l) => {
-      l.pivot.rotation.z = Math.sin(elapsed * 1.35 + l.phase) * 0.065;
+      if (l.burstSwing > 0) l.burstSwing = Math.max(0, l.burstSwing - dt * 0.9);
+      const amp = 0.06 + l.burstSwing * 0.22;
+      const speed = 1.35 + l.burstSwing * 2.5;
+      l.pivot.rotation.z = Math.sin(elapsed * speed + l.phase) * amp;
       l.pivot.rotation.x = Math.cos(elapsed * 1.05 + l.phase) * 0.03;
-      const pulse = 1.7 + Math.sin(elapsed * 3.1 + l.phase) * 0.16;
-      l.material.emissiveIntensity = pulse;
-      l.light.intensity = 1.45 + Math.sin(elapsed * 3.1 + l.phase) * 0.14;
+      const hoverGlow = hoveredStation === 'lanterns' ? 0.35 : 0;
+      l.material.emissiveIntensity = 1.5 + Math.sin(elapsed * 3.1 + l.phase) * 0.15 + hoverGlow;
     });
 
     valanceFlaps.forEach((f) => {
-      f.pivot.rotation.x = 0.06 + Math.sin(elapsed * 2.1 + f.phase) * 0.07;
+      f.pivot.rotation.x = 0.06 + Math.sin(elapsed * 2.1 + f.phase) * 0.065;
     });
 
-    // Dancing gas burner flames & wok toss
-    const fireWave = 0.85 + Math.sin(elapsed * 6.5) * 0.15 + Math.sin(elapsed * 14.0) * 0.08;
-    wokLight.intensity = (1.7 + fireWave * 0.85) * sizzleBoost;
+    // Dancing gas burner flames & wok toss (amped on click!)
+    const wokBoost = sizzleBoost + bursts.wok * 1.4;
+    const fireWave = 0.85 + Math.sin(elapsed * 6.5) * 0.15;
+    wokLight.intensity = (1.7 + fireWave * 0.8) * wokBoost + (hoveredStation === 'wok' ? 0.5 : 0);
     flameJets.forEach((fj) => {
-      const flick = 0.75 + Math.sin(elapsed * 24 * sizzleBoost + fj.phase) * 0.35;
-      fj.pivot.scale.set(1, flick * sizzleBoost, 1);
+      const flick = 0.78 + Math.sin(elapsed * 20 * sizzleBoost + fj.phase) * 0.32;
+      fj.pivot.scale.set(1, flick * wokBoost, 1);
     });
 
-    const tossCycle = Math.sin(elapsed * 3.2 * sizzleBoost);
-    wokPivot.position.y = 0.19 + Math.max(0, tossCycle) * 0.028 * sizzleBoost;
-    wokPivot.rotation.x = tossCycle * 0.08 * sizzleBoost;
+    const tossCycle = Math.sin(elapsed * (3.2 + bursts.wok * 6.0) * sizzleBoost);
+    wokPivot.position.y = 0.19 + Math.max(0, tossCycle) * (0.025 + bursts.wok * 0.06) * sizzleBoost;
+    wokPivot.rotation.x = tossCycle * (0.08 + bursts.wok * 0.22) * sizzleBoost;
 
+    // Fryer kurkure sizzle
+    const fryBoost = sizzleBoost + bursts.fryer * 1.6;
     kurkurePieces.forEach((kp) => {
-      kp.mesh.position.y = kp.baseY + Math.abs(Math.sin(elapsed * 12 * sizzleBoost + kp.phase)) * 0.005 * sizzleBoost;
+      kp.mesh.position.y = kp.baseY + Math.abs(Math.sin(elapsed * 12 * fryBoost + kp.phase)) * 0.005 * fryBoost;
     });
 
-    steamerLid.position.y = 0.455 + Math.abs(Math.sin(elapsed * 8.5 * sizzleBoost)) * 0.009 * sizzleBoost;
-    steamerLid.rotation.x = Math.sin(elapsed * 7.2) * 0.022 * sizzleBoost;
+    // Momo steamer lid lift on click or steam rattle
+    steamerLid.position.y =
+      0.455 +
+      Math.abs(Math.sin(elapsed * 8.5 * sizzleBoost)) * 0.008 * sizzleBoost +
+      bursts.steamer * 0.065;
+    steamerLid.rotation.z = -0.14 - bursts.steamer * 0.16;
 
-    soupMat.emissiveIntensity = 0.42 + Math.sin(elapsed * 4.4) * 0.12;
-    soupSurface.position.y = 0.305 + Math.sin(elapsed * 3.5) * 0.0025;
+    // Hot soup simmering
+    soupMat.emissiveIntensity = 0.42 + Math.sin(elapsed * 4.4) * 0.12 + bursts.soup * 0.4;
+    soupSurface.position.y = 0.305 + Math.sin(elapsed * 3.5) * 0.0025 + bursts.soup * 0.008;
+    ladle.rotation.z = -0.45 + Math.sin(elapsed * 8) * bursts.soup * 0.18;
 
-    const hum = Math.sin(elapsed * 17.3) > 0.96 ? 1.4 : 1.72;
-    signFaceMat.emissiveIntensity = hum + Math.sin(elapsed * 2.4) * 0.08;
+    // Subtle neon sign hum
+    signFaceMat.emissiveIntensity = 1.45 + Math.sin(elapsed * 2.4) * 0.08;
   }
 
   return {
     root,
     update,
-    lanterns,
-    festoonBulbs
+    triggerStationAction,
+    setHoveredStation
   };
 }

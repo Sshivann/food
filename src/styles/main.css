@@ -40,7 +40,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* 3D Canvas */
+/* 3D Canvas (Always interactive for drag-orbit & station clicks) */
 #scene-canvas {
   position: fixed;
   inset: 0;
@@ -48,16 +48,128 @@ body {
   height: 100vh;
   display: block;
   z-index: 0;
-  pointer-events: none;
-}
-
-#scene-canvas.orbit-active {
   pointer-events: auto;
   cursor: grab;
+  touch-action: pan-y;
 }
 
-#scene-canvas.orbit-active:active {
+#scene-canvas:active {
   cursor: grabbing;
+}
+
+/* 3D Hover Tooltip */
+.hover-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 35;
+  pointer-events: none;
+  background: var(--charcoal);
+  color: var(--tangerine);
+  border: 2px solid var(--tangerine);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0;
+  transform: translate3d(-999px, -999px, 0);
+  transition: opacity 0.14s ease;
+  white-space: nowrap;
+}
+
+.hover-tooltip.visible {
+  opacity: 1;
+}
+
+/* Interactive Station Quick-Order Card */
+.station-card {
+  position: fixed;
+  top: 86px;
+  right: 22px;
+  width: min(315px, calc(100vw - 32px));
+  z-index: 28;
+  background: var(--cream);
+  color: var(--charcoal);
+  border: var(--border-ink);
+  box-shadow: var(--shadow-ink);
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-8px) scale(0.98);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.station-card.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.station-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.station-kicker {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  background: var(--charcoal);
+  color: var(--tangerine);
+  padding: 3px 8px;
+  border-radius: 999px;
+  margin-bottom: 4px;
+}
+
+.station-card-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+}
+
+.close-btn.small {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+
+.station-dishes {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 230px;
+  overflow-y: auto;
+}
+
+.station-dish-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #fff;
+  border: 1.5px solid var(--charcoal);
+  border-radius: 11px;
+  padding: 8px 10px;
+}
+
+.station-dish-row strong {
+  display: block;
+  font-size: 12.5px;
+}
+
+.station-dish-row small {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #444;
 }
 
 /* 3D Hotspots Layer */
@@ -206,6 +318,7 @@ body {
   letter-spacing: 0.04em;
   padding: 4px 8px;
   border-radius: 999px;
+  white-space: nowrap;
   transition: background 0.15s ease;
 }
 
@@ -233,6 +346,7 @@ body {
   font-weight: 700;
   color: var(--charcoal);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .bag-btn {
@@ -247,6 +361,7 @@ body {
   font-family: var(--font-body);
   font-weight: 800;
   font-size: 12.5px;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 0.14s ease, background 0.14s ease;
 }
@@ -358,12 +473,12 @@ body {
   position: relative;
   z-index: 10;
   pointer-events: none;
-  transition: opacity 0.35s ease, transform 0.35s ease;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
 }
 
 body.explore-3d-mode .page-content {
   opacity: 0;
-  transform: translateX(-24px);
+  visibility: hidden;
   pointer-events: none;
 }
 
@@ -1305,6 +1420,16 @@ h2 {
 }
 
 /* Responsive */
+@media (max-width: 1100px) {
+  .nav-links {
+    gap: 10px;
+  }
+
+  .brand-text small {
+    display: none;
+  }
+}
+
 @media (max-width: 960px) {
   .nav-links,
   .live-pill {

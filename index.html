@@ -17,6 +17,22 @@
     <!-- 3D Projected Hotspots Layer -->
     <div id="hotspots-layer" aria-hidden="false"></div>
 
+    <!-- 3D Hover Tooltip -->
+    <div class="hover-tooltip" id="hover-tooltip" aria-hidden="true"></div>
+
+    <!-- Station Quick-Order Popover (opened when clicking 3D cart stations) -->
+    <aside class="station-card" id="station-card" aria-hidden="true">
+      <div class="station-card-head">
+        <div>
+          <span class="station-kicker" id="station-kicker">3D STATION</span>
+          <h3 id="station-title">High-Flame Wok</h3>
+        </div>
+        <button class="close-btn small" id="btn-close-station" aria-label="Close station card">✕</button>
+      </div>
+      <div class="station-dishes" id="station-dishes"></div>
+      <button class="btn-outline full-width" id="btn-reset-view">↺ Reset Cart View</button>
+    </aside>
+
     <!-- Floating WhatsApp Quick Order FAB (Bottom-Left) -->
     <a
       class="wa-fab"

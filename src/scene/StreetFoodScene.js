@@ -1,9 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildStreetFoodCart } from './cartBuilder.js';
 import { buildStreetEnvironmentAndEffects } from './effects.js';
 
@@ -43,6 +39,14 @@ const CAMERA_PRESETS = {
   soup: {
     pos: new THREE.Vector3(1.88, 2.12, 1.82),
     target: new THREE.Vector3(1.06, 1.54, -0.04)
+  },
+  menuBoard: {
+    pos: new THREE.Vector3(-1.55, 1.45, 2.25),
+    target: new THREE.Vector3(-2.22, 0.65, 0.56)
+  },
+  lanterns: {
+    pos: new THREE.Vector3(0.5, 2.75, 3.3),
+    target: new THREE.Vector3(0, 2.35, 1.0)
   }
 };
 
@@ -50,58 +54,50 @@ const LIGHTING_MOODS = [
   {
     name: 'Tangerine Dusk',
     bg: 0x1a130f,
-    fogDensity: 0.04,
+    fogDensity: 0.038,
     hemiSky: 0xf6b65b,
     hemiGround: 0x191512,
-    hemiIntensity: 0.78,
+    hemiIntensity: 0.85,
     keyColor: 0xffd185,
-    keyIntensity: 2.35,
+    keyIntensity: 2.3,
     rimColor: 0x2ec4a6,
-    rimIntensity: 1.7
+    rimIntensity: 1.65
   },
   {
     name: 'Teal Midnight',
     bg: 0x0d151a,
-    fogDensity: 0.045,
+    fogDensity: 0.042,
     hemiSky: 0x2ec4a6,
     hemiGround: 0x121216,
-    hemiIntensity: 0.75,
+    hemiIntensity: 0.8,
     keyColor: 0xffbe63,
-    keyIntensity: 2.15,
+    keyIntensity: 2.1,
     rimColor: 0x3bf0d4,
-    rimIntensity: 2.1
+    rimIntensity: 2.0
   },
   {
     name: 'Golden Tawa',
     bg: 0x140f0b,
-    fogDensity: 0.038,
+    fogDensity: 0.035,
     hemiSky: 0xd9893a,
     hemiGround: 0x1e1610,
-    hemiIntensity: 0.8,
+    hemiIntensity: 0.85,
     keyColor: 0xffab4c,
-    keyIntensity: 2.55,
+    keyIntensity: 2.5,
     rimColor: 0xf6b65b,
     rimIntensity: 1.45
   }
 ];
 
-/**
- * Generates a procedural Night Market HDR environment map using PMREMGenerator
- * so stainless steel, glass, copper, and wet street puddles show realistic reflections.
- */
 function buildNightMarketEnvironment(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x061233);
+  envScene.background = new THREE.Color(0x16110e);
+  envScene.add(new THREE.HemisphereLight(0xf6b65b, 0x0b0e18, 1.35));
 
-  // Soft cobalt sky dome gradient
-  const skyLight = new THREE.HemisphereLight(0x2856b8, 0x080f24, 1.4);
-  envScene.add(skyLight);
-
-  // Warm overhead streetlight reflection panels
-  const warmPanelMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.5, 2.5, 1.2) });
+  const warmPanelMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 2.2, 1.1) });
   [
     [4, 6, 4],
     [-4, 5, 5],
@@ -113,12 +109,11 @@ function buildNightMarketEnvironment(renderer) {
     envScene.add(panel);
   });
 
-  // Cool cyan neon street reflections on sides
-  const cyanMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.4, 3.6) });
-  const cyanStrip = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 4.0), cyanMat);
-  cyanStrip.position.set(-6, 2.5, -3);
-  cyanStrip.lookAt(0, 1.5, 0);
-  envScene.add(cyanStrip);
+  const tealMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 2.1, 1.8) });
+  const tealStrip = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 4.0), tealMat);
+  tealStrip.position.set(-6, 2.5, -3);
+  tealStrip.lookAt(0, 1.5, 0);
+  envScene.add(tealStrip);
 
   const renderTarget = pmrem.fromScene(envScene, 0.04);
   pmrem.dispose();
@@ -126,10 +121,11 @@ function buildNightMarketEnvironment(renderer) {
 }
 
 export class StreetFoodScene {
-  constructor(canvas, hotspots = [], onHotspotClick = null) {
+  constructor(canvas, hotspots = [], onStationSelect = null, onHoverChange = null) {
     this.canvas = canvas;
     this.hotspots = hotspots;
-    this.onHotspotClick = onHotspotClick;
+    this.onStationSelect = onStationSelect;
+    this.onHoverChange = onHoverChange;
     this.hotspotElements = new Map();
 
     this.freeOrbit = false;
@@ -143,17 +139,33 @@ export class StreetFoodScene {
     this.currentLookAt = CAMERA_PRESETS.hero.target.clone();
     this.mouseNDC = new THREE.Vector2(0, 0);
 
+    // Direct canvas drag offset in guided mode (never hijacks wheel scroll!)
+    this.isPointerDown = false;
+    this.pointerMoved = false;
+    this.downClient = { x: 0, y: 0 };
+    this.dragOffset = { yaw: 0, pitch: 0 };
+    this.targetDragOffset = { yaw: 0, pitch: 0 };
+
+    // Raycasting & cached occluder rects (zero per-frame DOM reflow!)
+    this.raycaster = new THREE.Raycaster();
+    this.lastRaycastTime = 0;
+    this.hoveredStation = null;
+    this.cachedOccluders = [];
+    this.occludersDirty = true;
+
     this.clock = new THREE.Clock();
     this.rafId = null;
 
     this._initRendererAndScene();
-    this._initEnvironmentAndPostprocessing();
+    this._initEnvironment();
     this._initLighting();
     this._initObjects();
     this._initControls();
     this._initHotspots();
     this._bindEvents();
     this.applyMood(0);
+    this._bakeStaticShadows();
+    this._refreshOccluders();
     this._animate();
   }
 
@@ -163,82 +175,54 @@ export class StreetFoodScene {
       antialias: true,
       powerPreference: 'high-performance'
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.08;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x05102b);
-    this.scene.fog = new THREE.FogExp2(0x05102b, 0.042);
+    this.scene.background = new THREE.Color(0x1a130f);
+    this.scene.fog = new THREE.FogExp2(0x1a130f, 0.038);
 
     this.camera = new THREE.PerspectiveCamera(
       42,
       window.innerWidth / window.innerHeight,
       0.1,
-      60
+      55
     );
     this.camera.position.copy(CAMERA_PRESETS.hero.pos);
     this.camera.lookAt(CAMERA_PRESETS.hero.target);
   }
 
-  _initEnvironmentAndPostprocessing() {
+  _initEnvironment() {
     this.envTarget = buildNightMarketEnvironment(this.renderer);
     this.scene.environment = this.envTarget.texture;
-    this.scene.environmentIntensity = 0.85;
-
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const renderTarget = new THREE.WebGLRenderTarget(w, h, {
-      type: THREE.HalfFloatType,
-      samples: 4
-    });
-
-    this.composer = new EffectComposer(this.renderer, renderTarget);
-    this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.composer.setSize(w, h);
-
-    this.renderPass = new RenderPass(this.scene, this.camera);
-    this.composer.addPass(this.renderPass);
-
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(w, h),
-      0.34, // subtle photographic bloom strength
-      0.45, // radius
-      0.96  // threshold so only lights, neon, and bright specular highlights glow
-    );
-    this.composer.addPass(this.bloomPass);
-
-    this.outputPass = new OutputPass();
-    this.composer.addPass(this.outputPass);
+    this.scene.environmentIntensity = 0.8;
   }
 
   _initLighting() {
-    this.hemiLight = new THREE.HemisphereLight(0x2c59c4, 0x101830, 0.72);
+    this.hemiLight = new THREE.HemisphereLight(0xf6b65b, 0x191512, 0.85);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xffd27a, 2.15);
+    this.keyLight = new THREE.DirectionalLight(0xffd185, 2.3);
     this.keyLight.position.set(4.5, 7.2, 4.8);
     this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.set(2048, 2048);
+    this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.camera.near = 1;
-    this.keyLight.shadow.camera.far = 20;
-    this.keyLight.shadow.camera.left = -4.8;
-    this.keyLight.shadow.camera.right = 4.8;
-    this.keyLight.shadow.camera.top = 4.8;
-    this.keyLight.shadow.camera.bottom = -3;
+    this.keyLight.shadow.camera.far = 18;
+    this.keyLight.shadow.camera.left = -4.5;
+    this.keyLight.shadow.camera.right = 4.5;
+    this.keyLight.shadow.camera.top = 4.5;
+    this.keyLight.shadow.camera.bottom = -2.8;
     this.keyLight.shadow.bias = -0.0005;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x38c8ff, 1.7);
+    this.rimLight = new THREE.DirectionalLight(0x2ec4a6, 1.65);
     this.rimLight.position.set(-4.8, 4.0, -4.6);
     this.scene.add(this.rimLight);
-
-    this.fillLight = new THREE.PointLight(0xffcb80, 1.2, 6.5, 1.5);
-    this.fillLight.position.set(0.2, 2.25, 1.9);
-    this.scene.add(this.fillLight);
   }
 
   _initObjects() {
@@ -249,10 +233,14 @@ export class StreetFoodScene {
     this.scene.add(this.envEffects.group);
   }
 
+  _bakeStaticShadows() {
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
   _initControls() {
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.06;
+    this.controls.dampingFactor = 0.08;
     this.controls.minDistance = 1.8;
     this.controls.maxDistance = 9.5;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.04;
@@ -278,39 +266,144 @@ export class StreetFoodScene {
       `;
       btn.addEventListener('click', () => {
         this.focusStation(spot.station);
-        if (this.onHotspotClick) this.onHotspotClick(spot);
+        this.cart.triggerStationAction(spot.station);
+        if (this.onStationSelect) this.onStationSelect(spot.station, spot);
       });
       layer.appendChild(btn);
       this.hotspotElements.set(spot.id, {
         el: btn,
-        worldPos: new THREE.Vector3(...spot.position)
+        worldPos: new THREE.Vector3(...spot.position),
+        lastX: -999,
+        lastY: -999,
+        lastVisible: false
       });
     });
+  }
+
+  _refreshOccluders() {
+    this.occludersDirty = false;
+    const h = window.innerHeight;
+    const w = window.innerWidth;
+    const rects = [];
+    document
+      .querySelectorAll('.hero-card, .trust-strip, .menu-panel, .craft-layout, .faq-panel, .schedule-panel, .station-card.open')
+      .forEach((node) => {
+        const r = node.getBoundingClientRect();
+        if (r.bottom > 0 && r.top < h && r.right > 0 && r.left < w) {
+          rects.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+        }
+      });
+    this.cachedOccluders = rects;
   }
 
   _bindEvents() {
     this._onResize = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio, 2);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
-      this.renderer.setPixelRatio(dpr);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
       this.renderer.setSize(w, h);
-      this.composer.setPixelRatio(dpr);
-      this.composer.setSize(w, h);
-      this.bloomPass.setSize(w, h);
       this._updatePresetOffsets();
+      this.occludersDirty = true;
     };
 
-    this._onMouseMove = (e) => {
+    this._onScroll = () => {
+      this.occludersDirty = true;
+    };
+
+    this._onPointerDown = (e) => {
+      if (this.freeOrbit) return;
+      this.isPointerDown = true;
+      this.pointerMoved = false;
+      this.downClient.x = e.clientX;
+      this.downClient.y = e.clientY;
+    };
+
+    this._onPointerMove = (e) => {
       this.mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
       this.mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+      if (this.isPointerDown && !this.freeOrbit) {
+        const dx = e.clientX - this.downClient.x;
+        const dy = e.clientY - this.downClient.y;
+        if (Math.hypot(dx, dy) > 5) {
+          this.pointerMoved = true;
+        }
+        this.targetDragOffset.yaw = THREE.MathUtils.clamp(
+          this.targetDragOffset.yaw - dx * 0.006,
+          -1.4,
+          1.4
+        );
+        this.targetDragOffset.pitch = THREE.MathUtils.clamp(
+          this.targetDragOffset.pitch + dy * 0.004,
+          -0.35,
+          0.45
+        );
+        this.downClient.x = e.clientX;
+        this.downClient.y = e.clientY;
+        return;
+      }
+
+      // Throttled raycast hover check (max ~20 times/sec)
+      const now = performance.now();
+      if (now - this.lastRaycastTime > 50) {
+        this.lastRaycastTime = now;
+        this._checkHover(e.clientX, e.clientY);
+      }
     };
 
-    window.addEventListener('resize', this._onResize);
-    window.addEventListener('mousemove', this._onMouseMove, { passive: true });
+    this._onPointerUp = (e) => {
+      const wasClick = this.isPointerDown && !this.pointerMoved;
+      this.isPointerDown = false;
+      if (wasClick) {
+        this._handleCanvasClick(e.clientX, e.clientY);
+      }
+    };
+
+    window.addEventListener('resize', this._onResize, { passive: true });
+    window.addEventListener('scroll', this._onScroll, { passive: true });
+    this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    window.addEventListener('pointermove', this._onPointerMove, { passive: true });
+    window.addEventListener('pointerup', this._onPointerUp);
     this._updatePresetOffsets();
+  }
+
+  _raycastStation() {
+    this.raycaster.setFromCamera(this.mouseNDC, this.camera);
+    const hits = this.raycaster.intersectObject(this.cart.root, true);
+    for (let i = 0; i < hits.length; i++) {
+      const sid = hits[i].object.userData?.stationId;
+      if (sid) return sid;
+    }
+    return null;
+  }
+
+  _checkHover(clientX, clientY) {
+    const sid = this._raycastStation();
+    if (sid !== this.hoveredStation) {
+      this.hoveredStation = sid;
+      this.cart.setHoveredStation(sid);
+      this.canvas.style.cursor = sid ? 'pointer' : this.freeOrbit ? 'grab' : 'grab';
+    }
+    if (this.onHoverChange) {
+      this.onHoverChange(sid, clientX, clientY);
+    }
+  }
+
+  _handleCanvasClick(clientX, clientY) {
+    this.mouseNDC.x = (clientX / window.innerWidth) * 2 - 1;
+    this.mouseNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+    const sid = this._raycastStation();
+    if (!sid) return;
+
+    this.cart.triggerStationAction(sid);
+    if (!this.freeOrbit && CAMERA_PRESETS[sid]) {
+      this.focusStation(sid);
+    }
+    if (this.onStationSelect) {
+      this.onStationSelect(sid, null);
+    }
   }
 
   _updatePresetOffsets() {
@@ -329,12 +422,23 @@ export class StreetFoodScene {
   setCameraPreset(name) {
     if (!CAMERA_PRESETS[name]) return;
     this.activePreset = name;
+    this.targetDragOffset.yaw = 0;
+    this.targetDragOffset.pitch = 0;
     this._updatePresetOffsets();
   }
 
   focusStation(stationName) {
     this.setFreeOrbit(false);
     this.setCameraPreset(stationName);
+  }
+
+  resetCameraView() {
+    this.setFreeOrbit(false);
+    this.setCameraPreset('hero');
+  }
+
+  markOccludersDirty() {
+    this.occludersDirty = true;
   }
 
   setFreeOrbit(enabled) {
@@ -347,6 +451,7 @@ export class StreetFoodScene {
         this.camera.position.set(2.8, 2.35, 5.4);
       }
     }
+    this.occludersDirty = true;
   }
 
   toggleSizzleBoost() {
@@ -375,32 +480,28 @@ export class StreetFoodScene {
   }
 
   _updateHotspots() {
+    if (this.occludersDirty) {
+      this._refreshOccluders();
+    }
     const w = window.innerWidth;
     const h = window.innerHeight;
     const temp = new THREE.Vector3();
+    const occluders = this.freeOrbit ? [] : this.cachedOccluders;
 
-    const occluders = [];
-    if (!this.freeOrbit) {
-      document
-        .querySelectorAll('.hero-card, .trust-strip, .menu-panel, .craft-layout, .faq-panel, .schedule-panel')
-        .forEach((node) => {
-          const r = node.getBoundingClientRect();
-          if (r.bottom > 0 && r.top < h && r.right > 0 && r.left < w) {
-            occluders.push(r);
-          }
-        });
-    }
-
-    this.hotspotElements.forEach(({ el, worldPos }) => {
-      temp.copy(worldPos).project(this.camera);
-      const visible = temp.z > -1 && temp.z < 1;
-      if (!visible) {
-        el.style.opacity = '0';
-        el.style.pointerEvents = 'none';
+    this.hotspotElements.forEach((item) => {
+      temp.copy(item.worldPos).project(this.camera);
+      const inFrustum = temp.z > -1 && temp.z < 1;
+      if (!inFrustum) {
+        if (item.lastVisible) {
+          item.el.style.opacity = '0';
+          item.el.style.pointerEvents = 'none';
+          item.lastVisible = false;
+        }
         return;
       }
-      const x = (temp.x * 0.5 + 0.5) * w;
-      const y = (-temp.y * 0.5 + 0.5) * h;
+
+      const x = Math.round((temp.x * 0.5 + 0.5) * w);
+      const y = Math.round((-temp.y * 0.5 + 0.5) * h);
 
       const isOccluded =
         y < 84 ||
@@ -408,9 +509,17 @@ export class StreetFoodScene {
           (r) => x >= r.left - 195 && x <= r.right + 16 && y >= r.top - 24 && y <= r.bottom + 16
         );
 
-      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-      el.style.opacity = isOccluded ? '0' : '1';
-      el.style.pointerEvents = isOccluded ? 'none' : 'auto';
+      const visible = !isOccluded;
+      if (visible !== item.lastVisible) {
+        item.el.style.opacity = visible ? '1' : '0';
+        item.el.style.pointerEvents = visible ? 'auto' : 'none';
+        item.lastVisible = visible;
+      }
+      if (visible && (Math.abs(x - item.lastX) >= 1 || Math.abs(y - item.lastY) >= 1)) {
+        item.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        item.lastX = x;
+        item.lastY = y;
+      }
     });
   }
 
@@ -422,21 +531,26 @@ export class StreetFoodScene {
 
     this.sizzleBoost = THREE.MathUtils.lerp(this.sizzleBoost, this.targetSizzleBoost, 1 - Math.exp(-4 * dt));
 
-    this.cart.update(elapsed, this.sizzleBoost);
+    this.cart.update(dt, elapsed, this.sizzleBoost);
     this.envEffects.update(dt, elapsed, this.sizzleBoost);
 
     if (this.freeOrbit) {
       this.controls.update();
     } else {
-      const damp = 1 - Math.exp(-3.4 * dt);
-      const parallaxX = this.mouseNDC.x * 0.22;
-      const parallaxY = this.mouseNDC.y * 0.12;
+      const damp = 1 - Math.exp(-4.5 * dt);
+      this.dragOffset.yaw = THREE.MathUtils.lerp(this.dragOffset.yaw, this.targetDragOffset.yaw, damp);
+      this.dragOffset.pitch = THREE.MathUtils.lerp(this.dragOffset.pitch, this.targetDragOffset.pitch, damp);
 
-      const targetCamPos = new THREE.Vector3(
-        this.desiredPos.x + parallaxX,
-        this.desiredPos.y + parallaxY,
-        this.desiredPos.z
+      // Rotate preset offset around target by drag yaw/pitch + gentle mouse parallax
+      const offsetVec = new THREE.Vector3().subVectors(this.desiredPos, this.desiredTarget);
+      const spherical = new THREE.Spherical().setFromVector3(offsetVec);
+      spherical.theta += this.dragOffset.yaw + this.mouseNDC.x * 0.05;
+      spherical.phi = THREE.MathUtils.clamp(
+        spherical.phi + this.dragOffset.pitch - this.mouseNDC.y * 0.03,
+        0.3,
+        Math.PI / 2 - 0.06
       );
+      const targetCamPos = new THREE.Vector3().setFromSpherical(spherical).add(this.desiredTarget);
 
       this.camera.position.lerp(targetCamPos, damp);
       this.currentLookAt.lerp(this.desiredTarget, damp);
@@ -444,15 +558,17 @@ export class StreetFoodScene {
     }
 
     this._updateHotspots();
-    this.composer.render();
+    this.renderer.render(this.scene, this.camera);
   }
 
   dispose() {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this._onResize);
-    window.removeEventListener('mousemove', this._onMouseMove);
+    window.removeEventListener('scroll', this._onScroll);
+    this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    window.removeEventListener('pointermove', this._onPointerMove);
+    window.removeEventListener('pointerup', this._onPointerUp);
     this.controls.dispose();
-    this.composer.dispose();
     if (this.envTarget) this.envTarget.dispose();
     this.renderer.dispose();
   }
